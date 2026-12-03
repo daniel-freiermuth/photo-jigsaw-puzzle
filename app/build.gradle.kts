@@ -175,5 +175,5 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
 
     detektPlugins("dev.detekt:detekt-rules-ktlint-wrapper:2.0.0-alpha.6")
-    detektPlugins("io.nlopez.compose.rules:detekt:0.6.8")
+    detektPlugins("io.nlopez.compose.rules:detekt:0.6.9")
 }
