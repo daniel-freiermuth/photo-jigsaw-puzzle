@@ -55,7 +55,8 @@ class ImageListStore(private val file: File, private val ioDispatcher: Coroutine
                 emptyMap()
             }
         } catch (e: SerializationException) {
-            Log.w(TAG, "Saved image lists are unreadable, starting with none", e)
+            // Not `e` itself: its message quotes the JSON, with any share-keyed picture URL in it.
+            Log.w(TAG, "Saved image lists are unreadable, starting with none (${e::class.simpleName})")
             emptyMap()
         }
 

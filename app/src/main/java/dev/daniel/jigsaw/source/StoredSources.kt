@@ -26,7 +26,8 @@ object StoredSources {
         val entries = try {
             WireJson.decodeFromString<List<JsonElement>>(json)
         } catch (e: SerializationException) {
-            Log.w(TAG, "Stored sources are unreadable, starting with none", e)
+            // Not `e` itself: its message quotes the JSON, with any share link, key or password in it.
+            Log.w(TAG, "Stored sources are unreadable, starting with none (${e::class.simpleName})")
             return emptyList()
         }
         return decode(entries)
@@ -42,7 +43,8 @@ object StoredSources {
             try {
                 WireJson.decodeFromJsonElement<SourceConfig>(entry).also(::requireBuildable)
             } catch (e: SerializationException) {
-                Log.w(TAG, "Dropping unreadable stored source #$index", e)
+                // Likewise: the message quotes the whole entry.
+                Log.w(TAG, "Dropping unreadable stored source #$index (${e::class.simpleName})")
                 null
             } catch (e: IllegalArgumentException) {
                 Log.w(TAG, "Dropping stored source #$index that can't become a source", e)
