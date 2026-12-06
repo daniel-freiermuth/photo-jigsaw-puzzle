@@ -34,7 +34,9 @@ data class MergedListings(val listings: Map<String, List<RemoteImage>>, val cont
 /**
  * Combines one listing attempt per source ([results], parallel to [sources]; null = not attempted)
  * with the [previous] listings: a source that answered shows its new images, one that failed or
- * wasn't asked keeps its previous ones. Sources no longer configured are dropped.
+ * wasn't asked keeps its previous ones. Sources no longer configured are dropped. A new listing
+ * repeating a picture id keeps only the first, as [ImageListStore.decode] does for saved ones: the
+ * gallery keys its grid by source and picture id, and two items with one key crash it.
  */
 fun mergeListings(
     sources: List<SourceConfig>,
@@ -42,7 +44,7 @@ fun mergeListings(
     previous: Map<String, List<RemoteImage>>,
 ): MergedListings {
     val listings = sources.zip(results).associate { (source, result) ->
-        source.id to (result?.getOrNull() ?: previous[source.id].orEmpty())
+        source.id to (result?.getOrNull()?.distinctBy { it.id } ?: previous[source.id].orEmpty())
     }
     val images = sources.flatMap { source -> listings.getValue(source.id).map { GalleryImage(source, it) } }
     val failures = sources.zip(results).mapNotNull { (source, result) ->
