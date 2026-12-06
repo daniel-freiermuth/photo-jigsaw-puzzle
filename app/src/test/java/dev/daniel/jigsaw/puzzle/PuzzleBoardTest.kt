@@ -189,6 +189,29 @@ class PuzzleBoardTest {
     }
 
     @Test
+    fun `keepGroupReachable keeps half a piece on screen, not just the group's empty bounding-box corner`() {
+        val board = scatteredBoard()
+        moveTo(board, 1, 11f, 10f)
+        board.drop(1, snapToBoard = false)
+        moveTo(board, 3, 11f, 11f)
+        board.drop(3, snapToBoard = false) // L of pieces 0, 1 and 3; piece 2's cell stays empty
+        assertTrue(board.sameGroup(0, 3))
+        // Only the box corner piece 2 would fill (x 9.5..10, y 0..0.5) lies on screen.
+        moveTo(board, 0, 9.5f, -1.5f)
+        val screen = Bounds(0f, 0f, 10f, 16f)
+        board.keepGroupReachable(0, screen)
+        val overlap = PuzzleBoard.MIN_REACHABLE_OVERLAP
+        assertTrue(
+            listOf(0, 1, 3).any { i ->
+                minOf(board.x(i) + 1f, screen.maxX) - maxOf(board.x(i), screen.minX) >= overlap - 1e-5f &&
+                    minOf(board.y(i) + 1f, screen.maxY) - maxOf(board.y(i), screen.minY) >= overlap - 1e-5f
+            },
+        )
+        assertEquals(board.x(0) + 1f, board.x(3), 1e-5f) // group moved as one
+        assertEquals(board.y(0) + 1f, board.y(3), 1e-5f)
+    }
+
+    @Test
     fun `scatter keeps whole cells within bounds`() {
         val board = PuzzleBoard(Grid(rows = 4, cols = 5))
         board.scatter(Bounds(-2f, 5f, 6f, 9f), Random(42))
