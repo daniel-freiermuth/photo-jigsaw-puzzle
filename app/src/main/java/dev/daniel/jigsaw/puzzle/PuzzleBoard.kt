@@ -115,23 +115,27 @@ class PuzzleBoard(
     }
 
     /**
-     * Shifts the group just enough that at least [overlap] cells of its bounding box stay within
+     * Shifts the group just enough that at least [overlap] cells of one of its pieces stay within
      * [bounds] on each axis, so it can always be grabbed again. The rest may hang off-screen:
-     * large groups must be able to sit flush against an edge to meet their counterparts.
+     * large groups must be able to sit flush against an edge to meet their counterparts. Checking
+     * pieces rather than the group's bounding box matters for concave groups (an L), whose box
+     * corner on screen may be a cell no piece fills.
      */
     fun keepGroupReachable(i: Int, bounds: Bounds, overlap: Float = MIN_REACHABLE_OVERLAP) {
-        val group = groupBounds(i)
-        val dx = when {
-            group.maxX < bounds.minX + overlap -> bounds.minX + overlap - group.maxX
-            group.minX > bounds.maxX - overlap -> bounds.maxX - overlap - group.minX
-            else -> 0f
-        }
-        val dy = when {
-            group.maxY < bounds.minY + overlap -> bounds.minY + overlap - group.maxY
-            group.minY > bounds.maxY - overlap -> bounds.maxY - overlap - group.minY
-            else -> 0f
-        }
+        val (dx, dy) = members(i)
+            .map { m ->
+                shiftIntoReach(xs[m], bounds.minX, bounds.maxX, overlap) to
+                    shiftIntoReach(ys[m], bounds.minY, bounds.maxY, overlap)
+            }
+            .minBy { (x, y) -> hypot(x, y) }
         moveGroup(i, dx, dy)
+    }
+
+    /** Shortest shift that brings at least [overlap] of the cell starting at [start] within [min]..[max]. */
+    private fun shiftIntoReach(start: Float, min: Float, max: Float, overlap: Float) = when {
+        start + 1f < min + overlap -> min + overlap - (start + 1f)
+        start > max - overlap -> max - overlap - start
+        else -> 0f
     }
 
     /** Moves the group to a random spot with its bounding box inside [bounds] (top-left in it, if too big). */
