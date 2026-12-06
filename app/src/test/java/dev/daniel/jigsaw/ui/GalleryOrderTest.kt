@@ -52,4 +52,16 @@ class GalleryOrderTest {
         assertEquals(setOf("ho", "im", "u"), merged.listings.keys)
         assertEquals(listOf("im-stale"), merged.listings.getValue("im").map { it.id })
     }
+
+    @Test
+    fun `a fresh listing that repeats a picture id keeps only its first, so grid keys stay unique`() {
+        fun remote(id: String, name: String) = RemoteImage(id, name, HttpResource(name), HttpResource(name), 100)
+        val merged = mergeListings(
+            sources = listOf(holidays),
+            results = listOf(Result.success(listOf(remote("x.jpg", "first"), remote("x.jpg", "second")))),
+            previous = emptyMap(),
+        )
+        assertEquals(listOf("first"), merged.content.images.map { it.image.name })
+        assertEquals(listOf("first"), merged.listings.getValue("ho").map { it.name })
+    }
 }
