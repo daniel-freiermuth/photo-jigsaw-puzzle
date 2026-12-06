@@ -103,7 +103,8 @@ internal object AppConfigSerializer : Serializer<AppConfig> {
         val file = try {
             WireJson.decodeFromString<JsonObject>(json)
         } catch (e: SerializationException) {
-            Log.w(TAG, "Stored config is unreadable, starting with none", e)
+            // Not `e` itself: its message quotes the JSON, with the sources' share links, keys and passwords.
+            Log.w(TAG, "Stored config is unreadable, starting with none (${e::class.simpleName})")
             return defaultValue
         }
         val defaults = ConfigFile()

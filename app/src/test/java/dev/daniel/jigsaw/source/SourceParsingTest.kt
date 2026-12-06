@@ -1,9 +1,13 @@
 package dev.daniel.jigsaw.source
 
+import dev.daniel.jigsaw.AppConfigSerializer
 import dev.daniel.jigsaw.WireJson
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
+import java.io.ByteArrayOutputStream
+import java.io.PrintStream
 
 class SourceParsingTest {
 
@@ -135,5 +139,30 @@ class SourceParsingTest {
             ),
             StoredSources.decode(json),
         )
+    }
+
+    @Test
+    fun `dropped stored sources keep their links and passwords out of the log`() {
+        val stderr = System.err
+        val logged = ByteArrayOutputStream()
+        System.setErr(PrintStream(logged, true, Charsets.UTF_8.name()))
+        try {
+            StoredSources.decode(
+                """[{"type": "nextcloud", "id": "4", "label": "NC", "url": "https://c/s/SHARETOKEN", "password": "hunter2pw"},
+                    {"type": "immich", "id": "5", "label": "Im", "url": 5, "note": "https://p/share/SHAREKEY"}]""",
+            )
+            StoredSources.decode("""[{"type": "immich", "url": "https://p/share/SHAREKEY"} oops""")
+            // The live config file, unparseable, and a listings file from before format 2 (typeless resources).
+            AppConfigSerializer.decode("""{"sources": [{"type": "immich", "url": "https://p/share/SHAREKEY"}] oops""")
+            ImageListStore.decode(
+                """{"version":1,"sources":{"im":[{"id":"a","name":"a",""" +
+                    """"thumbnail":{"url":"https://p/api/assets/a/thumbnail?key=SHAREKEY&size=thumbnail"},""" +
+                    """"full":{"url":"https://p/api/assets/a/thumbnail?key=SHAREKEY"}}]}}""",
+            )
+        } finally {
+            System.setErr(stderr)
+        }
+        val log = logged.toString(Charsets.UTF_8.name())
+        for (secret in listOf("SHARETOKEN", "hunter2pw", "SHAREKEY")) assertFalse(secret in log, log)
     }
 }
