@@ -41,7 +41,7 @@ private class ThumbnailLoader(private val ioDispatcher: CoroutineDispatcher = Di
     }
     private val loads = Semaphore(MAX_PARALLEL_LOADS)
 
-    fun cached(key: String): ImageBitmap? = cache.get(key)
+    fun cached(key: String): ImageBitmap? = cache[key]
 
     /** Runs [produce] (blocking: I/O and decoding) on the I/O dispatcher and caches the result under [key]. */
     suspend fun load(key: String, produce: () -> Bitmap): ImageBitmap = cached(key) ?: loads.withPermit {
