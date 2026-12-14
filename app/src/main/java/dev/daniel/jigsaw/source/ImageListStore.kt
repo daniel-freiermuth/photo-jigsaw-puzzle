@@ -71,7 +71,9 @@ class ImageListStore(private val file: File, private val ioDispatcher: Coroutine
                 Http.request(resource)
                 true
             } catch (e: IllegalArgumentException) {
-                Log.w(TAG, "Dropping saved picture ${resource.url}: not a valid request", e)
+                // Neither the URL nor `e`: an Immich rendition URL carries the album's share key, and
+                // OkHttp's message can quote part of it.
+                Log.w(TAG, "Dropping a saved picture: its URL is not a valid request (${e::class.simpleName})")
                 false
             }
         }
