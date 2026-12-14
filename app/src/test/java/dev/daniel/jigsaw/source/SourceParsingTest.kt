@@ -142,6 +142,24 @@ class SourceParsingTest {
     }
 
     @Test
+    fun `stored sources keep only the first of entries sharing an id`() {
+        val json = """
+            [
+              {"type": "immich", "id": "1", "label": "First", "url": "https://p/share/a"},
+              {"type": "folder", "id": "2", "label": "Pics", "uri": "content://p/tree/x"},
+              {"type": "immich", "id": "1", "label": "Second", "url": "https://p/share/b"}
+            ]
+        """.trimIndent()
+        assertEquals(
+            listOf(
+                SourceConfig.ImmichShare("1", "First", "https://p/share/a"),
+                SourceConfig.LocalFolder("2", "Pics", "content://p/tree/x"),
+            ),
+            StoredSources.decode(json),
+        )
+    }
+
+    @Test
     fun `dropped stored sources keep their links and passwords out of the log`() {
         val stderr = System.err
         val logged = ByteArrayOutputStream()
