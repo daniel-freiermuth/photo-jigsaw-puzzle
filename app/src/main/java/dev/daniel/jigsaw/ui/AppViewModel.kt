@@ -369,7 +369,9 @@ class AppViewModel @JvmOverloads constructor(
 
     /** Forgets the current image's puzzle (solved or not) and cuts a fresh one. */
     fun restartPuzzle() {
-        val image = puzzleImage ?: return
+        val onScreen = puzzleImage ?: return
+        // The gallery may have relisted the picture since it was opened (e.g. edited, so with a new revision).
+        val image = (feed.state as? Load.Ready)?.value?.images?.find { it.puzzleKey == onScreen.puzzleKey } ?: onScreen
         puzzle = Load.Loading // so openImage doesn't save the state being discarded
         tiles = tiles - image.puzzleKey
         viewModelScope.launch(puzzleIo) { puzzles.clear(image.puzzleKey) }
