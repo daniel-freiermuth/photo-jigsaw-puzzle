@@ -47,7 +47,8 @@ object StoredSources {
                 Log.w(TAG, "Dropping unreadable stored source #$index (${e::class.simpleName})")
                 null
             } catch (e: IllegalArgumentException) {
-                Log.w(TAG, "Dropping stored source #$index that can't become a source", e)
+                // Likewise: the message quotes the stored link or folder URI, and an Immich link's key grants access.
+                Log.w(TAG, "Dropping stored source #$index that can't become a source (${e::class.simpleName})")
                 null
             }
         }
