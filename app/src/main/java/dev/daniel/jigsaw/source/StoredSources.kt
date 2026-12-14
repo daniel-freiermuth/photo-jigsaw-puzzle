@@ -35,11 +35,11 @@ object StoredSources {
 
     /**
      * Unknown types and unreadable entries are dropped, so a downgrade or a corrupt file never crashes the
-     * app on start.
+     * app on start. So are entries repeating an earlier entry's id: the gallery and settings lists key on it.
      */
-    fun decode(entries: List<JsonElement>): List<SourceConfig> =
+    fun decode(entries: List<JsonElement>): List<SourceConfig> {
         // One entry at a time, so a single unknown `type` or broken entry costs only that source.
-        entries.mapIndexedNotNull { index, entry ->
+        val sources = entries.mapIndexedNotNull { index, entry ->
             try {
                 WireJson.decodeFromJsonElement<SourceConfig>(entry).also(::requireBuildable)
             } catch (e: SerializationException) {
@@ -51,6 +51,11 @@ object StoredSources {
                 null
             }
         }
+        val ids = HashSet<String>()
+        return sources.filter { source ->
+            ids.add(source.id).also { if (!it) Log.w(TAG, "Dropping stored source repeating id ${source.id}") }
+        }
+    }
 
     /** Throws [IllegalArgumentException] where [toImageSource] would, without needing Android. */
     private fun requireBuildable(config: SourceConfig) {
