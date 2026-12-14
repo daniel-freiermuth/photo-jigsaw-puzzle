@@ -60,6 +60,7 @@ import java.io.File
 import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass") // One test per AppViewModel behavior, sharing its fixture; grows with the view model.
 class AppViewModelTest {
     @TempDir
     lateinit var tmp: File
@@ -730,6 +731,43 @@ class AppViewModelTest {
             advanceUntilIdle()
             assertEquals(Screen.Puzzle(PuzzleKey(source.id, "y")), vm.screen)
         }
+    }
+
+    @Test
+    fun `starting over cuts the puzzle from the picture as relisted with a new revision`() = runTest {
+        File(tmp, "datastore/config.json").apply {
+            parentFile!!.mkdirs()
+            writeText(AppConfigSerializer.encode(AppConfig(sources = listOf(source))))
+        }
+        fun picture(revision: String) =
+            RemoteImage("x", "x", HttpResource("https://p/thumb/x", revision), HttpResource("https://p/x", revision))
+        var listing = listOf(picture("r1"))
+        openSource = {
+            object : ImageSource {
+                override suspend fun listImages() = listing
+            }
+        }
+        val fetched = mutableListOf<ImageResource>()
+        fetch = {
+            fetched += it
+            it.location.encodeToByteArray()
+        }
+        val vm = viewModel()
+        vm.feed.refresh()
+        advanceUntilIdle()
+        vm.openImage(GalleryImage(source, listing[0]))
+        advanceUntilIdle()
+
+        // The picture was edited since: the gallery's fresh listing replaces it while its puzzle is open.
+        listing = listOf(picture("r2"))
+        vm.feed.refresh()
+        advanceUntilIdle()
+        fetched.clear()
+        vm.restartPuzzle()
+        advanceUntilIdle()
+
+        assertEquals(listOf(HttpResource("https://p/x", "r2"), HttpResource("https://p/thumb/x", "r2")), fetched)
+        assertEquals(GalleryImage(source, listing[0]), vm.puzzleImage)
     }
 
     /** Stores [source] as the only source and lists [image] and [more] for it, as an earlier run left them. */
