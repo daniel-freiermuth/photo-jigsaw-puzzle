@@ -4,9 +4,12 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.PrintStream
 
 class ImageListStoreTest {
     @TempDir
@@ -84,6 +87,27 @@ class ImageListStoreTest {
             Http.request(it.thumbnail as HttpResource)
             Http.request(it.full as HttpResource)
         }
+    }
+
+    @Test
+    fun `dropping a picture whose URL can't make a request keeps its share key out of the log`() {
+        // An Immich rendition URL carries the album-granting key; these two fail toHttpUrl differently.
+        val json = """{"version":2,"sources":{"s":[{"id":"a","name":"a",""" +
+            """"thumbnail":{"type":"http","url":"htps://p/api/assets/a/thumbnail?key=SHAREKEY&size=thumbnail"},""" +
+            """"full":{"type":"http","url":"https://p/api/assets/a/thumbnail?key=SHAREKEY"}},""" +
+            """{"id":"b","name":"b","thumbnail":{"type":"http","url":"https://p q/api/assets/b?key=SHAREKEY"},""" +
+            """"full":{"type":"http","url":"https://p/api/assets/b?key=SHAREKEY"}}]}}"""
+        val stderr = System.err
+        val logged = ByteArrayOutputStream()
+        System.setErr(PrintStream(logged, true, Charsets.UTF_8.name()))
+        val decoded = try {
+            ImageListStore.decode(json)
+        } finally {
+            System.setErr(stderr)
+        }
+        assertEquals(emptyList<RemoteImage>(), decoded.getValue("s"))
+        val log = logged.toString(Charsets.UTF_8.name())
+        assertFalse("SHAREKEY" in log, log)
     }
 
     @Test
