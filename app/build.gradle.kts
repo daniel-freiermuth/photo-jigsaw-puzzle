@@ -174,6 +174,6 @@ dependencies {
     testImplementation("com.squareup.okhttp3:mockwebserver3:5.5.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
 
-    detektPlugins("dev.detekt:detekt-rules-ktlint-wrapper:2.0.0-alpha.6")
-    detektPlugins("io.nlopez.compose.rules:detekt:0.6.8")
+    detektPlugins("dev.detekt:detekt-rules-ktlint-wrapper:2.0.0-alpha.8")
+    detektPlugins("io.nlopez.compose.rules:detekt:0.7.0")
 }

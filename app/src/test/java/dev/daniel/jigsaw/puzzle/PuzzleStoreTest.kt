@@ -149,7 +149,7 @@ class PuzzleStoreTest {
         tampered { put("groups", numbers(0, 0, 2, 4)) }
         // −2 × −2 = 4 matches the list sizes, but is no grid.
         tampered { grid(-2, -2) }
-        tampered { noPieces().put("rows", JsonPrimitive(0)) }
+        tampered { noPieces()["rows"] = JsonPrimitive(0) }
         // 65536 × 65536 overflows Int to 0, which must not pass for empty lists.
         tampered { noPieces().grid(65536, 65536) }
     }

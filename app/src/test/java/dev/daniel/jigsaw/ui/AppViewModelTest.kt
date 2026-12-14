@@ -636,7 +636,7 @@ class AppViewModelTest {
         val config = File(tmp, "datastore/config.json").apply { parentFile!!.mkdirs() }
         val stored = AppConfig(sources = listOf(source), settings = PuzzleSettings(pieces = PieceCount.P96))
         val unparseable = AppConfigSerializer.encode(stored)
-            .replace("\"snapToBoard\":false", "\"snapToBoard\":\"yes\"")
+            .replace("\"snapToBoard\":false", """"snapToBoard":"yes"""")
         check(unparseable.contains("\"yes\""))
         config.writeText(unparseable)
         PuzzleStore(File(tmp, "puzzles")).save(image.puzzleKey, SavedPuzzle.Solved)
@@ -682,7 +682,7 @@ class AppViewModelTest {
             writeText(
                 AppConfigSerializer.encode(stored)
                     .replace("\"snapToBoard\":false", "\"snapToBoard\":{}")
-                    .replace(Regex("\"pieces\":\\d+"), "\"pieces\":{\"rows\":4}"),
+                    .replace(Regex(""""pieces":\d+"""), """"pieces":{"rows":4}"""),
             )
         }
         PuzzleStore(File(tmp, "puzzles")).save(image.puzzleKey, SavedPuzzle.Solved)
