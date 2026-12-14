@@ -167,7 +167,8 @@ class SourceParsingTest {
         try {
             StoredSources.decode(
                 """[{"type": "nextcloud", "id": "4", "label": "NC", "url": "https://c/s/SHARETOKEN", "password": "hunter2pw"},
-                    {"type": "immich", "id": "5", "label": "Im", "url": 5, "note": "https://p/share/SHAREKEY"}]""",
+                    {"type": "immich", "id": "5", "label": "Im", "url": 5, "note": "https://p/share/SHAREKEY"},
+                    {"type": "immich", "id": "6", "label": "Im", "url": "https://p/shared/SHAREKEY"}]""",
             )
             StoredSources.decode("""[{"type": "immich", "url": "https://p/share/SHAREKEY"} oops""")
             // The live config file, unparseable, and a listings file from before format 2 (typeless resources).
