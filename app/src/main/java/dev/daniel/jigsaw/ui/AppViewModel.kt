@@ -243,7 +243,7 @@ class AppViewModel @JvmOverloads constructor(
 
     /** Checks [config] and, for a folder, keeps its read access; only the grant throws [SecurityException]. */
     private fun acceptSource(config: SourceConfig): AddSourceResult = try {
-        val _ = openSource(config) // Called only to validate; the opened source is discarded.
+        openSource(config).let { } // Called only to validate; the opened source is discarded.
         if (config is SourceConfig.LocalFolder) keepFolderAccess(config.uri)
         AddSourceResult.Added
     } catch (_: IllegalArgumentException) {
