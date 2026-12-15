@@ -62,6 +62,10 @@ their saved puzzles.
   reopening an image — even after the app was closed — resumes exactly where it was left, for any number of
   images. Saves live in the app's private storage (`files/puzzles/`, one small JSON per image) and are
   removed together with their source.
+- Back (the ← button or the back gesture) leads from a puzzle or Settings to the gallery, which keeps its scroll
+  position. The back gesture previews the gallery behind the screen as it is dragged (Android 16+). If Android
+  closes the app in the background, it reopens on the puzzle or Settings that was on screen. A puzzle whose
+  picture is no longer in its source's last listing reopens in the gallery instead.
 - Solved images open as the plain picture; **Play again** starts a fresh cut.
 - Gallery tiles show each puzzle's state, zoomed on the pieces: before it is started, exactly what opening it would
   show (its pieces freshly scattered); once opened, its loose pieces as left; as soon as a piece sits on the board,
