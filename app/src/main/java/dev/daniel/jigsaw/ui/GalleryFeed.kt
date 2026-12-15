@@ -4,10 +4,12 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.daniel.jigsaw.puzzle.PuzzleKey
 import dev.daniel.jigsaw.source.ImageListStore
 import dev.daniel.jigsaw.source.RemoteImage
 import dev.daniel.jigsaw.source.SourceConfig
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -90,6 +92,9 @@ class GalleryFeed(
     /** [clock] time the shown list was fetched; null when a refresh is due right away. */
     private var refreshedAt: Long? = null
 
+    /** Shows the saved listings; started once, by the first [find] or listing that needs them. */
+    private var saved: Deferred<Unit>? = null
+
     /** Lists the sources now, with progress shown (⟳, pull to refresh). */
     fun refresh() {
         start(showProgress = true)
@@ -138,17 +143,40 @@ class GalleryFeed(
         }
     }
 
+    /**
+     * The image under [key]: from the gallery on show or, before it was first shown, from the saved
+     * listings, which then become the gallery (as a puzzle restored after the process was killed needs:
+     * "another image" picks from it). Lists no source.
+     */
+    suspend fun find(key: PuzzleKey): GalleryImage? {
+        if (state !is Load.Ready) showSaved()
+        return (state as? Load.Ready)?.value?.images?.find { it.puzzleKey == key }
+    }
+
+    /**
+     * Shows the saved listings unless something was shown already. Runs once and is shared, so a [find]
+     * and a listing in flight never both read them, nor does the saved list replace a fresher one.
+     */
+    private suspend fun showSaved() {
+        val load = saved ?: scope.async {
+            val current = sources()
+            val loaded = imageLists.load()
+            if (state !is Load.Ready) {
+                listings = loaded
+                if (current.any { loaded[it.id].orEmpty().isNotEmpty() }) {
+                    show(mergeListings(current, current.map { null }, loaded).content)
+                }
+            }
+        }.also { saved = it }
+        load.await()
+    }
+
     private fun start(showProgress: Boolean): Job {
         job?.cancel()
         val current = sources()
         refreshing = showProgress
         return scope.launch {
-            if (state !is Load.Ready) {
-                listings = imageLists.load()
-                if (current.any { listings[it.id].orEmpty().isNotEmpty() }) {
-                    show(mergeListings(current, current.map { null }, listings).content)
-                }
-            }
+            if (state !is Load.Ready) showSaved()
             val results = current.map { source ->
                 async {
                     try {

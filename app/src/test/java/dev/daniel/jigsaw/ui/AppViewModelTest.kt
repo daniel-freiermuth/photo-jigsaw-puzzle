@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.ImageBitmapConfig
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
+import androidx.lifecycle.SavedStateHandle
 import dev.daniel.jigsaw.AppConfig
 import dev.daniel.jigsaw.AppConfigSerializer
 import dev.daniel.jigsaw.appConfigMigrations
@@ -109,12 +110,14 @@ class AppViewModelTest {
     /**
      * I/O and decoding queue on one test dispatcher and run when the test advances. The sources and settings
      * are read before this returns. [storeScope] runs the config store; cancel it to restart the app.
-     * [wrapStore] lets a test stand between the view model and the store.
+     * [wrapStore] lets a test stand between the view model and the store. [savedState] is what the system
+     * hands a view model recreated after the process was killed.
      */
     private fun TestScope.viewModel(
         app: TestApp = TestApp(tmp),
         storeScope: CoroutineScope = CoroutineScope(stores),
         wrapStore: (DataStore<AppConfig>) -> DataStore<AppConfig> = { it },
+        savedState: SavedStateHandle = SavedStateHandle(),
     ): AppViewModel {
         val background = StandardTestDispatcher(testScheduler)
         val configStore = DataStoreFactory.create(
@@ -124,6 +127,7 @@ class AppViewModelTest {
         ) { File(app.filesDir, "datastore/config.json") }
         return AppViewModel(
             app,
+            savedState = savedState,
             ioDispatcher = background,
             computeDispatcher = background,
             clock = { testScheduler.currentTime },
@@ -724,8 +728,87 @@ class AppViewModelTest {
             advanceUntilIdle()
             vm.openRandomImage()
             advanceUntilIdle()
-            assertEquals(PuzzleKey(source.id, "y"), (vm.screen as Screen.Puzzle).image.puzzleKey)
+            assertEquals(Screen.Puzzle(PuzzleKey(source.id, "y")), vm.screen)
         }
+    }
+
+    /** Stores [source] as the only source and lists [image] and [more] for it, as an earlier run left them. */
+    private fun TestScope.storeSourceListing(vararg more: RemoteImage) {
+        File(tmp, "datastore/config.json").apply {
+            parentFile!!.mkdirs()
+            writeText(AppConfigSerializer.encode(AppConfig(sources = listOf(source))))
+        }
+        val listings = ImageListStore(File(tmp, "gallery/listings.json"), StandardTestDispatcher(testScheduler))
+        launch { listings.save(mapOf(source.id to listOf(image.image, *more))) }
+        advanceUntilIdle()
+    }
+
+    /** What the system hands a view model recreated after the process was killed: a copy of the saved values. */
+    private fun SavedStateHandle.afterProcessDeath() = SavedStateHandle(keys().associateWith { get<Any>(it) })
+
+    @Test
+    fun `a puzzle on show when the process was killed reopens where it was left`() = runTest {
+        storeSourceListing()
+        val firstRun = CoroutineScope(Job())
+        val handle = SavedStateHandle()
+        val vm = viewModel(storeScope = firstRun, savedState = handle)
+        vm.openImage(image)
+        advanceUntilIdle()
+        vm.game.scatter()
+        vm.game.placeFirstPiece()
+        vm.saveCurrentPuzzle()
+        advanceUntilIdle()
+        val board = vm.game.cut.board.snapshot
+        firstRun.cancel()
+        val restored = handle.afterProcessDeath()
+        // Only the key: the source's config (here the share link and its key) stays out of the saved state.
+        assertFalse(restored.keys().any { restored.get<Any>(it).toString().contains("share/k") })
+
+        val recreated = viewModel(savedState = restored)
+
+        // From the saved listings, which now make up the gallery: listing the source (no images) would empty it.
+        assertEquals(Load.Ready(GalleryContent(listOf(image), emptyList())), recreated.feed.state)
+        assertEquals(listOf(Screen.Gallery, Screen.Puzzle(image.puzzleKey)), recreated.backStack)
+        assertEquals(image, recreated.puzzleImage)
+        assertEquals(board, recreated.game.cut.board.snapshot)
+    }
+
+    @Test
+    fun `another image works on a puzzle restored before the gallery was listed`() = runTest {
+        val other = image.image.copy(id = "b", name = "b.jpg")
+        storeSourceListing(other)
+        val firstRun = CoroutineScope(Job())
+        val handle = SavedStateHandle()
+        val vm = viewModel(storeScope = firstRun, savedState = handle)
+        vm.openImage(image)
+        advanceUntilIdle()
+        firstRun.cancel()
+        val recreated = viewModel(savedState = handle.afterProcessDeath())
+
+        recreated.openRandomImage()
+        advanceUntilIdle()
+
+        assertEquals(Screen.Puzzle(PuzzleKey(source.id, "b")), recreated.screen)
+        assertEquals(GalleryImage(source, other), recreated.puzzleImage)
+    }
+
+    @Test
+    fun `a puzzle restored after its picture was dropped from the listings opens the gallery`() = runTest {
+        storeSourceListing()
+        val gone = PuzzleKey(source.id, "gone.jpg")
+        val firstRun = CoroutineScope(Job())
+        val handle = SavedStateHandle()
+        val vm = viewModel(storeScope = firstRun, savedState = handle)
+        vm.openImage(image.copy(image = image.image.copy(id = gone.imageId)))
+        advanceUntilIdle()
+        assertEquals(Screen.Puzzle(gone), vm.screen)
+        firstRun.cancel()
+
+        val recreated = viewModel(savedState = handle.afterProcessDeath())
+
+        assertEquals(listOf(Screen.Gallery), recreated.backStack)
+        assertNull(recreated.puzzleImage)
+        assertEquals(Load.Loading, recreated.puzzle)
     }
 
     /** A config store whose reads fail; writes reach [store]. */

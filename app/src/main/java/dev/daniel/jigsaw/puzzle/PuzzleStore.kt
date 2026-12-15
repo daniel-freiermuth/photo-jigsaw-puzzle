@@ -52,6 +52,7 @@ sealed interface SavedPuzzle {
 }
 
 /** Identifies one image's puzzle: image ids are only unique within their source. */
+@Serializable
 data class PuzzleKey(val sourceId: String, val imageId: String)
 
 /**
