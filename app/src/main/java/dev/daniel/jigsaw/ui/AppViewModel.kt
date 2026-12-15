@@ -12,8 +12,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.net.toUri
 import androidx.datastore.core.DataStore
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import dev.daniel.jigsaw.AppConfig
+import dev.daniel.jigsaw.WireJson
 import dev.daniel.jigsaw.appConfig
 import dev.daniel.jigsaw.puzzle.BitmapPicture
 import dev.daniel.jigsaw.puzzle.CutPuzzle
@@ -42,14 +44,30 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import java.io.File
 import java.io.IOException
 import kotlin.random.Random
 
+/**
+ * Where the app is; the gallery is always beneath the other two. Serializable, so the screen on show
+ * survives the process being killed in the background.
+ */
+@Serializable
 sealed interface Screen {
+    @Serializable
     data object Gallery : Screen
+
+    @Serializable
     data object Settings : Screen
-    data class Puzzle(val image: GalleryImage) : Screen
+
+    /**
+     * By key, not image: the image holds the source's config (an Immich share key, for one), which stays
+     * out of the saved instance state. Restored, the key is looked up in the gallery's listings again.
+     */
+    @Serializable
+    data class Puzzle(val key: PuzzleKey) : Screen
 }
 
 sealed interface Load<out T> {
@@ -108,10 +126,13 @@ class PuzzleGame(
     var solved by mutableStateOf(false)
 }
 
-// Everything after app is a test seam with the production default: the system creates it from app alone.
+// Everything after savedState is a test seam with the production default: the system creates it from app and
+// savedState alone.
 @Suppress("LongParameterList")
 class AppViewModel @JvmOverloads constructor(
     app: Application,
+    /** Keeps [screen] across the process being killed in the background. */
+    private val savedState: SavedStateHandle,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** Monotonic milliseconds, for deciding when the gallery is due for a refresh. */
@@ -141,8 +162,24 @@ class AppViewModel @JvmOverloads constructor(
         private set
     var sources by mutableStateOf(emptyList<SourceConfig>())
         private set
-    var screen by mutableStateOf<Screen>(Screen.Gallery)
+
+    /** The screen on show; every change is written to [savedState]. */
+    private var shown by mutableStateOf(restoredScreen())
+    var screen: Screen
+        get() = shown
+        private set(value) {
+            shown = value
+            savedState[SCREEN] = WireJson.encodeToString<Screen>(value)
+        }
+
+    /** The screens to go back through, [screen] last. */
+    val backStack: List<Screen>
+        get() = if (screen == Screen.Gallery) listOf(screen) else listOf(Screen.Gallery, screen)
+
+    /** The image of the [Screen.Puzzle] on show; null while a restored one is still being looked up. */
+    var puzzleImage by mutableStateOf<GalleryImage?>(null)
         private set
+
     var puzzle by mutableStateOf<Load<PuzzleContent>>(Load.Loading)
         private set
 
@@ -197,6 +234,30 @@ class AppViewModel @JvmOverloads constructor(
                 launch(puzzleIo) { puzzles.keepOnlySources(kept) }
             }
             loaded = true
+            (screen as? Screen.Puzzle)?.let { reopen(it.key) }
+        }
+    }
+
+    private fun restoredScreen(): Screen = savedState.get<String>(SCREEN)?.let {
+        try {
+            WireJson.decodeFromString<Screen>(it)
+        } catch (e: SerializationException) {
+            // Saved by another version of the app: start where a fresh start does.
+            Log.w(TAG, "Could not restore the screen (${e::class.simpleName})")
+            null
+        }
+    } ?: Screen.Gallery
+
+    /**
+     * Opens the puzzle under [key] that was on show when the process was killed, once its image is found in
+     * the gallery's saved listings; the gallery if it is gone (source removed, picture no longer listed).
+     * Runs as [puzzleJob], so going back meanwhile stops it.
+     */
+    private fun reopen(key: PuzzleKey) {
+        puzzleJob = viewModelScope.launch {
+            val image = feed.find(key)
+            // openImage cancels this job, which has nothing left to suspend on, and starts the load as the next.
+            if (image != null) openImage(image) else screen = Screen.Gallery
         }
     }
 
@@ -285,7 +346,8 @@ class AppViewModel @JvmOverloads constructor(
     /** Like [openImage], cutting a new puzzle from [newSeed] if there is none to resume. */
     private fun openImage(image: GalleryImage, newSeed: Long) {
         saveCurrentPuzzle()
-        screen = Screen.Puzzle(image)
+        screen = Screen.Puzzle(image.puzzleKey)
+        puzzleImage = image
         puzzleJob?.cancel()
         puzzle = Load.Loading
         puzzleJob = viewModelScope.launch {
@@ -300,14 +362,14 @@ class AppViewModel @JvmOverloads constructor(
     /** Starts a puzzle for another random image of the gallery. */
     fun openRandomImage() {
         val images = (feed.state as? Load.Ready)?.value?.images ?: return
-        val current = (screen as? Screen.Puzzle)?.image
-        val pool = images.filter { it.puzzleKey != current?.puzzleKey }.ifEmpty { images }
+        val current = (screen as? Screen.Puzzle)?.key
+        val pool = images.filter { it.puzzleKey != current }.ifEmpty { images }
         if (pool.isNotEmpty()) openImage(pool.random())
     }
 
     /** Forgets the current image's puzzle (solved or not) and cuts a fresh one. */
     fun restartPuzzle() {
-        val image = (screen as? Screen.Puzzle)?.image ?: return
+        val image = puzzleImage ?: return
         puzzle = Load.Loading // so openImage doesn't save the state being discarded
         tiles = tiles - image.puzzleKey
         viewModelScope.launch(puzzleIo) { puzzles.clear(image.puzzleKey) }
@@ -356,6 +418,7 @@ class AppViewModel @JvmOverloads constructor(
                 saveCurrentPuzzle()
                 puzzleJob?.cancel()
                 puzzle = Load.Loading
+                puzzleImage = null
             }
 
             Screen.Settings, Screen.Gallery -> Unit
@@ -433,6 +496,7 @@ class AppViewModel @JvmOverloads constructor(
 
     private companion object {
         const val TAG = "AppViewModel"
+        const val SCREEN = "screen"
         const val MAX_PUZZLE_SIDE = 1600
     }
 }
