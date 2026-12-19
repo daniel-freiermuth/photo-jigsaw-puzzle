@@ -1,0 +1,6 @@
+* Zurück ist animiert (mit Vorschau-Geste); nach Beenden im Hintergrund öffnet die App wieder Puzzle oder Einstellungen.
+* Eine unlesbare Einstellung löscht keine Quellen und Spielstände mehr.
+* Drehbare Puzzles: gedrehte Nasen werden nicht abgeschnitten, Teile bleiben im Ablagebereich, ein gelöstes Puzzle ignoriert Tippen.
+* Eine abgelegte Gruppe bleibt mit einem Teil sichtbar.
+* Ordner listen nur Bilder, die die App öffnen kann, auch Kamera-RAW.
+* Spielstände überstehen Stromausfälle.

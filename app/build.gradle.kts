@@ -21,8 +21,8 @@ android {
         targetSdk = 36
         // Bumping these on master releases them: CI tags v<versionName> and publishes a GitHub Release.
         // versionCode must grow with every release (F-Droid and Android refuse downgrades).
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
     }
 
     androidResources {

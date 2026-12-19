@@ -1,0 +1,6 @@
+* Back is animated, predictive back included; the app reopens the puzzle or settings you left after Android closed it in the background.
+* One unreadable setting no longer wipes your sources and saves.
+* Rotatable puzzles: turned tabs aren't clipped, tray pieces stay in the tray, and a solved puzzle ignores taps.
+* A dropped group always leaves a piece on screen.
+* Folders list only pictures the app can open, camera RAW included.
+* Saves survive a power loss.
