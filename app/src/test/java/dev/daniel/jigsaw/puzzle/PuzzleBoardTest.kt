@@ -107,6 +107,22 @@ class PuzzleBoardTest {
     }
 
     @Test
+    fun `joining two columns reports every piece along the seam`() {
+        val board = PuzzleBoard(Grid(rows = 3, cols = 2))
+        // Column 0 (pieces 0, 2, 4) and column 1 (pieces 1, 3, 5), each joined into a group of its own.
+        for (r in 0 until 3) {
+            moveTo(board, r * 2, 10f, 10f + r)
+            moveTo(board, r * 2 + 1, 20f, 10f + r)
+        }
+        board.drop(0, snapToBoard = false)
+        board.drop(2, snapToBoard = false)
+        board.drop(1, snapToBoard = false)
+        board.drop(3, snapToBoard = false)
+        board.moveGroup(1, 11.1f - board.x(1), 10.05f - board.y(1))
+        assertEquals(setOf(0, 1, 2, 3, 4, 5), board.drop(1, snapToBoard = false))
+    }
+
+    @Test
     fun `a loose neighbour joining a group locked earlier in the same drop is pulled onto the board`() {
         val board = PuzzleBoard(Grid(rows = 1, cols = 3))
         moveTo(board, 1, 10f, 10f)
