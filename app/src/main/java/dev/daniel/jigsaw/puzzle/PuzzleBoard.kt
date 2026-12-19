@@ -153,16 +153,15 @@ class PuzzleBoard(
     /**
      * Resolves a drop of piece [i]'s group: joins matching neighbours and, if [snapToBoard],
      * locks the group onto the board when it is upright and near its solved spot. Returns the pieces
-     * that snapped: both sides of every join, and the piece that sat on its spot for a lock. Empty if
-     * nothing snapped.
+     * that snapped: every piece along each new seam, and the piece that sat on its spot for a lock.
+     * Empty if nothing snapped.
      */
     fun drop(i: Int, snapToBoard: Boolean, tolerance: Float = SNAP_TOLERANCE): Set<Int> {
         val snapped = mutableSetOf<Int>()
         while (true) {
-            val join = joinNeighbour(i, tolerance)
-            if (join != null) {
-                snapped += join.first
-                snapped += join.second
+            val seam = joinNeighbour(i, tolerance)
+            if (seam != null) {
+                snapped += seam
                 continue
             }
             val anchor = (if (snapToBoard) lockIfPlaced(i, tolerance) else null) ?: return snapped
@@ -170,8 +169,11 @@ class PuzzleBoard(
         }
     }
 
-    /** Joins one matching neighbour to [i]'s group; returns the joined pair (member, neighbour), or null. */
-    private fun joinNeighbour(i: Int, tolerance: Float): Pair<Int, Int>? {
+    /**
+     * Joins one matching neighbour's group to [i]'s group; returns the pieces on both sides of the
+     * new seam, or null if nothing matched.
+     */
+    private fun joinNeighbour(i: Int, tolerance: Float): Set<Int>? {
         val (p, n) = members(i).asSequence()
             .flatMap { piece -> neighbours(piece).asSequence().map { piece to it } }
             .firstOrNull { (piece, other) ->
@@ -183,8 +185,18 @@ class PuzzleBoard(
         val (dx, dy) = misalignment(p, n)
         // Never move a locked group; align whichever side is still loose.
         if (locked[p]) moveGroup(n, -dx, -dy) else moveGroup(p, dx, dy)
+        // Groups are rigid, so once one pair lines up every grid-adjacent pair across the two groups does.
+        val seam = mutableSetOf<Int>()
+        for (m in members(p)) {
+            for (o in neighbours(m)) {
+                if (sameGroup(o, n)) {
+                    seam += m
+                    seam += o
+                }
+            }
+        }
         merge(p, n)
-        return p to n
+        return seam
     }
 
     /** How far neighbour [n] sits from where it belongs relative to piece [p], given [p]'s orientation. */
