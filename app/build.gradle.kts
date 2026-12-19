@@ -166,6 +166,10 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-savedstate:2.11.1")
     implementation("androidx.navigation3:navigation3-runtime:1.2.2")
     implementation("androidx.navigation3:navigation3-ui:1.2.2")
+    // Above navigation3's 1.1.x, which crashes on a back swipe while the ⋮ menu is open ("This input is not added
+    // to any dispatcher"): the menu closes and drops its back input mid-swipe, but the system keeps sending it the
+    // gesture. 1.2.0 ignores those events. Drop this line once navigation3 itself brings 1.2.0 or later.
+    implementation("androidx.navigationevent:navigationevent:1.2.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
