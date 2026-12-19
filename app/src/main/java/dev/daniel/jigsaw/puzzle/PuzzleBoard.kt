@@ -115,26 +115,26 @@ class PuzzleBoard(
     }
 
     /**
-     * Shifts the group just enough that at least [overlap] cells of one of its pieces stay within
+     * Shifts the group just enough that at least [MIN_REACHABLE_OVERLAP] cells of one of its pieces stay within
      * [bounds] on each axis, so it can always be grabbed again. The rest may hang off-screen:
      * large groups must be able to sit flush against an edge to meet their counterparts. Checking
      * pieces rather than the group's bounding box matters for concave groups (an L), whose box
      * corner on screen may be a cell no piece fills.
      */
-    fun keepGroupReachable(i: Int, bounds: Bounds, overlap: Float = MIN_REACHABLE_OVERLAP) {
+    fun keepGroupReachable(i: Int, bounds: Bounds) {
         val (dx, dy) = members(i)
             .map { m ->
-                shiftIntoReach(xs[m], bounds.minX, bounds.maxX, overlap) to
-                    shiftIntoReach(ys[m], bounds.minY, bounds.maxY, overlap)
+                shiftIntoReach(xs[m], bounds.minX, bounds.maxX) to
+                    shiftIntoReach(ys[m], bounds.minY, bounds.maxY)
             }
             .minBy { (x, y) -> hypot(x, y) }
         moveGroup(i, dx, dy)
     }
 
-    /** Shortest shift that brings at least [overlap] of the cell starting at [start] within [min]..[max]. */
-    private fun shiftIntoReach(start: Float, min: Float, max: Float, overlap: Float) = when {
-        start + 1f < min + overlap -> min + overlap - (start + 1f)
-        start > max - overlap -> max - overlap - start
+    /** Shortest shift bringing at least [MIN_REACHABLE_OVERLAP] of the cell at [start] within [min]..[max]. */
+    private fun shiftIntoReach(start: Float, min: Float, max: Float) = when {
+        start + 1f < min + MIN_REACHABLE_OVERLAP -> min + MIN_REACHABLE_OVERLAP - (start + 1f)
+        start > max - MIN_REACHABLE_OVERLAP -> max - MIN_REACHABLE_OVERLAP - start
         else -> 0f
     }
 
@@ -156,15 +156,15 @@ class PuzzleBoard(
      * that snapped: every piece along each new seam, and the piece that sat on its spot for a lock.
      * Empty if nothing snapped.
      */
-    fun drop(i: Int, snapToBoard: Boolean, tolerance: Float = SNAP_TOLERANCE): Set<Int> {
+    fun drop(i: Int, snapToBoard: Boolean): Set<Int> {
         val snapped = mutableSetOf<Int>()
         while (true) {
-            val seam = joinNeighbour(i, tolerance)
+            val seam = joinNeighbour(i)
             if (seam != null) {
                 snapped += seam
                 continue
             }
-            val anchor = (if (snapToBoard) lockIfPlaced(i, tolerance) else null) ?: return snapped
+            val anchor = (if (snapToBoard) lockIfPlaced(i) else null) ?: return snapped
             snapped += anchor
         }
     }
@@ -173,13 +173,13 @@ class PuzzleBoard(
      * Joins one matching neighbour's group to [i]'s group; returns the pieces on both sides of the
      * new seam, or null if nothing matched.
      */
-    private fun joinNeighbour(i: Int, tolerance: Float): Set<Int>? {
+    private fun joinNeighbour(i: Int): Set<Int>? {
         val (p, n) = members(i).asSequence()
             .flatMap { piece -> neighbours(piece).asSequence().map { piece to it } }
             .firstOrNull { (piece, other) ->
                 !sameGroup(piece, other) &&
                     turns[piece] == turns[other] &&
-                    distance(misalignment(piece, other)) <= tolerance
+                    distance(misalignment(piece, other)) <= SNAP_TOLERANCE
             }
             ?: return null
         val (dx, dy) = misalignment(p, n)
@@ -221,12 +221,12 @@ class PuzzleBoard(
     private fun distance(offset: Pair<Float, Float>) = hypot(offset.first, offset.second)
 
     /** Locks [i]'s group onto the board if it is near its solved spot; returns the piece that was, or null. */
-    private fun lockIfPlaced(i: Int, tolerance: Float): Int? {
+    private fun lockIfPlaced(i: Int): Int? {
         val m = members(i)
         val anchor = if (locked[i] || turns[i] != 0) {
             null
         } else {
-            m.firstOrNull { hypot(xs[it] - col(it), ys[it] - row(it)) <= tolerance }
+            m.firstOrNull { hypot(xs[it] - col(it), ys[it] - row(it)) <= SNAP_TOLERANCE }
         }
         anchor?.let {
             moveGroup(i, col(it) - xs[it], row(it) - ys[it])
