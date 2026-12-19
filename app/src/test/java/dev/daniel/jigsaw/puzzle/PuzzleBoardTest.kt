@@ -25,7 +25,7 @@ class PuzzleBoardTest {
     fun `dropping next to the matching neighbour joins and aligns exactly`() {
         val board = scatteredBoard()
         moveTo(board, 1, 11.1f, 9.9f) // right neighbour of piece 0, slightly off
-        assertTrue(board.drop(1, snapToBoard = false))
+        assertEquals(setOf(0, 1), board.drop(1, snapToBoard = false))
         assertTrue(board.sameGroup(0, 1))
         assertEquals(board.x(0) + 1f, board.x(1), 1e-5f)
         assertEquals(board.y(0), board.y(1), 1e-5f)
@@ -36,9 +36,9 @@ class PuzzleBoardTest {
     fun `pieces beyond tolerance or in the wrong slot stay separate`() {
         val board = scatteredBoard()
         moveTo(board, 1, 11.5f, 10f)
-        assertFalse(board.drop(1, snapToBoard = false))
+        assertTrue(board.drop(1, snapToBoard = false).isEmpty())
         moveTo(board, 1, 9f, 10f) // left of piece 0, but piece 1 belongs on its right
-        assertFalse(board.drop(1, snapToBoard = false))
+        assertTrue(board.drop(1, snapToBoard = false).isEmpty())
         assertFalse(board.sameGroup(0, 1))
     }
 
@@ -56,7 +56,7 @@ class PuzzleBoardTest {
     fun `without board snapping a piece on its solved spot stays loose`() {
         val board = scatteredBoard()
         moveTo(board, 0, 0.1f, -0.1f)
-        assertFalse(board.drop(0, snapToBoard = false))
+        assertTrue(board.drop(0, snapToBoard = false).isEmpty())
         assertFalse(board.isLocked(0))
         assertEquals(0.1f, board.x(0), 1e-5f)
         assertEquals(0, board.pieceAt { it == 0 })
@@ -68,7 +68,8 @@ class PuzzleBoardTest {
         moveTo(board, 1, 11f, 10f)
         board.drop(1, snapToBoard = true)
         moveTo(board, 0, 0.1f, -0.1f) // drags piece 1 along
-        assertTrue(board.drop(0, snapToBoard = true))
+        // Only the piece that sat on its spot snapped; piece 1 was already joined.
+        assertEquals(setOf(0), board.drop(0, snapToBoard = true))
         assertTrue(board.isLocked(0) && board.isLocked(1))
         assertEquals(1f, board.x(1), 1e-5f)
         assertEquals(0f, board.y(1), 1e-5f)
@@ -83,7 +84,7 @@ class PuzzleBoardTest {
         moveTo(board, 0, 0f, 0f)
         board.drop(0, snapToBoard = true)
         moveTo(board, 2, 0.15f, 1.1f)
-        assertTrue(board.drop(2, snapToBoard = true))
+        assertTrue(board.drop(2, snapToBoard = true).isNotEmpty())
         assertTrue(board.isLocked(2))
         assertEquals(0f, board.x(0), 0f)
         assertEquals(0f, board.x(2), 1e-5f)
@@ -96,7 +97,7 @@ class PuzzleBoardTest {
         moveTo(board, 0, 10f, 10f)
         moveTo(board, 2, 12.1f, 10.05f) // slightly off from where it belongs next to piece 1
         moveTo(board, 1, 11.1f, 10f)
-        assertTrue(board.drop(1, snapToBoard = false))
+        assertEquals(setOf(0, 1, 2), board.drop(1, snapToBoard = false))
         assertTrue(board.sameGroup(0, 1) && board.sameGroup(1, 2))
         assertEquals(board.x(0) + 1f, board.x(1), 1e-5f)
         assertEquals(board.x(0) + 2f, board.x(2), 1e-5f)
@@ -110,10 +111,10 @@ class PuzzleBoardTest {
         val board = PuzzleBoard(Grid(rows = 1, cols = 3))
         moveTo(board, 1, 10f, 10f)
         moveTo(board, 2, 2.1f, 0.05f) // slightly off its solved cell; too far from piece 0 to join it
-        assertTrue(board.drop(0, snapToBoard = true)) // piece 0 locks on its solved cell
+        assertTrue(board.drop(0, snapToBoard = true).isNotEmpty()) // piece 0 locks on its solved cell
         moveTo(board, 1, 1.1f, 0f)
         // Piece 1 first joins the locked piece 0, then the now-locked group must pull piece 2 onto it.
-        assertTrue(board.drop(1, snapToBoard = true))
+        assertTrue(board.drop(1, snapToBoard = true).isNotEmpty())
         for (i in 0 until board.size) {
             assertEquals(i.toFloat(), board.x(i), 1e-5f)
             assertEquals(0f, board.y(i), 1e-5f)
@@ -306,9 +307,9 @@ class PuzzleBoardTest {
         board.rotateGroup(0)
         // Piece 1 belongs to the right of 0 when upright; with both turned once it belongs below 0.
         moveTo(board, 1, 10f, 11.1f)
-        assertFalse(board.drop(1, snapToBoard = false)) // 1 is still upright
+        assertTrue(board.drop(1, snapToBoard = false).isEmpty()) // 1 is still upright
         board.rotateGroup(1)
-        assertTrue(board.drop(1, snapToBoard = false))
+        assertTrue(board.drop(1, snapToBoard = false).isNotEmpty())
         assertTrue(board.sameGroup(0, 1))
         assertEquals(11f, board.y(1), 1e-5f)
     }
@@ -321,9 +322,9 @@ class PuzzleBoardTest {
             board.rotateGroup(1)
         }
         moveTo(board, 1, 11f, 10f) // the upright slot is wrong once both are turned 180°
-        assertFalse(board.drop(1, snapToBoard = false))
+        assertTrue(board.drop(1, snapToBoard = false).isEmpty())
         moveTo(board, 1, 9.1f, 9.9f)
-        assertTrue(board.drop(1, snapToBoard = false))
+        assertTrue(board.drop(1, snapToBoard = false).isNotEmpty())
         assertTrue(board.sameGroup(0, 1))
         assertEquals(9f, board.x(1), 1e-5f)
         assertEquals(10f, board.y(1), 1e-5f)
@@ -338,9 +339,9 @@ class PuzzleBoardTest {
             board.rotateGroup(1)
         }
         moveTo(board, 1, 10f, 9f) // one unit above: right direction, wrong distance
-        assertFalse(board.drop(1, snapToBoard = false))
+        assertTrue(board.drop(1, snapToBoard = false).isEmpty())
         moveTo(board, 1, 10.1f, 8.1f)
-        assertTrue(board.drop(1, snapToBoard = false))
+        assertTrue(board.drop(1, snapToBoard = false).isNotEmpty())
         assertTrue(board.sameGroup(0, 1))
         assertEquals(10f, board.x(1), 1e-5f)
         assertEquals(8f, board.y(1), 1e-5f)
@@ -355,9 +356,9 @@ class PuzzleBoardTest {
         board.rotateGroup(0)
         board.rotateGroup(1)
         moveTo(board, 1, 9f, 10f) // a whole unit to the left is too far
-        assertFalse(board.drop(1, snapToBoard = false))
+        assertTrue(board.drop(1, snapToBoard = false).isEmpty())
         moveTo(board, 1, 9.55f, 10.05f)
-        assertTrue(board.drop(1, snapToBoard = false))
+        assertTrue(board.drop(1, snapToBoard = false).isNotEmpty())
         assertTrue(board.sameGroup(0, 1))
         assertEquals(9.5f, board.x(1), 1e-5f)
         assertEquals(10f, board.y(1), 1e-5f)
@@ -373,7 +374,7 @@ class PuzzleBoardTest {
                 board.rotateGroup(1)
             }
             moveTo(board, 1, 9f - offset, 10f) // belongs at (9, 10)
-            assertEquals(joins, board.drop(1, snapToBoard = false), "offset $offset")
+            assertEquals(joins, board.drop(1, snapToBoard = false).isNotEmpty(), "offset $offset")
             assertEquals(joins, board.sameGroup(0, 1), "offset $offset")
         }
     }
@@ -386,11 +387,11 @@ class PuzzleBoardTest {
         board.rotateGroup(0)
         assertFalse(board.isSolved)
         moveTo(board, 0, 0f, 0f)
-        assertFalse(board.drop(0, snapToBoard = true))
+        assertTrue(board.drop(0, snapToBoard = true).isEmpty())
         repeat(3) { board.rotateGroup(0) }
         assertTrue(board.isSolved)
         moveTo(board, 0, 0.1f, 0f)
-        assertTrue(board.drop(0, snapToBoard = true))
+        assertTrue(board.drop(0, snapToBoard = true).isNotEmpty())
         assertTrue(board.isLocked(0))
     }
 

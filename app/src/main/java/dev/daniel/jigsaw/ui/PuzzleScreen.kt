@@ -1,5 +1,7 @@
 package dev.daniel.jigsaw.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -30,6 +32,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,7 +44,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -61,8 +64,10 @@ import dev.daniel.jigsaw.R
 import dev.daniel.jigsaw.puzzle.BoardLayout
 import dev.daniel.jigsaw.puzzle.CanvasSpec
 import dev.daniel.jigsaw.puzzle.CutPuzzle
+import dev.daniel.jigsaw.puzzle.PieceImage
 import dev.daniel.jigsaw.puzzle.PuzzleBoard
 import dev.daniel.jigsaw.puzzle.boardLayout
+import dev.daniel.jigsaw.puzzle.groupMembers
 import dev.daniel.jigsaw.puzzle.keepAllReachable
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
@@ -73,6 +78,14 @@ private const val BOARD_FILL_ALPHA = 0.06f
 private const val BOARD_STROKE_ALPHA = 0.35f
 private const val PIECE_OUTLINE_ALPHA = 0.5f
 private const val HINT_ALPHA = 0.3f
+private const val LIFT_SHADOW_ALPHA = 0.35f
+
+/** Peak opacity of the accent wash over pieces that just snapped; their outline peaks fully opaque. */
+private const val SNAP_GLOW_FILL_ALPHA = 0.45f
+private const val SNAP_GLOW_MILLIS = 450
+
+/** How far a dragged group's shadow falls, down and to the right. */
+private val LiftShadowOffset = 4.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -190,7 +203,16 @@ private fun SolvedCard(onBack: () -> Unit, onAnotherImage: () -> Unit, modifier:
     }
 }
 
-private class PuzzleColors(val boardFill: Color, val boardStroke: Color, val pieceOutline: ColorFilter)
+private class PuzzleColors(
+    val boardFill: Color,
+    val boardStroke: Color,
+    val pieceOutline: ColorFilter,
+    val liftShadow: ColorFilter,
+    val snapGlow: ColorFilter,
+)
+
+/** Pieces that just snapped, glowing with [strength] (1 → 0 as it fades). */
+private class SnapGlow(val pieces: Set<Int>, val strength: Float)
 
 /** Margin kept between the board and the canvas edges. */
 private val BoardMargin = 12.dp
@@ -253,7 +275,22 @@ private fun PuzzleBoardView(
         boardStroke = onSurface.copy(alpha = BOARD_STROKE_ALPHA),
         // onSurface is dark in light mode and light in dark mode, so edges stay visible on either background.
         pieceOutline = ColorFilter.tint(onSurface.copy(alpha = PIECE_OUTLINE_ALPHA)),
+        liftShadow = ColorFilter.tint(Color.Black.copy(alpha = LIFT_SHADOW_ALPHA)),
+        snapGlow = ColorFilter.tint(MaterialTheme.colorScheme.primary),
     )
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val glow = remember(game) { Animatable(0f) }
+    var glowing by remember(game) { mutableStateOf(emptySet<Int>()) }
+    val onSnap: (Set<Int>) -> Unit = { pieces ->
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        glowing = pieces
+        // A new snap restarts the glow; Animatable cancels the fade still running.
+        scope.launch {
+            glow.snapTo(1f)
+            glow.animateTo(0f, tween(SNAP_GLOW_MILLIS))
+        }
+    }
     Canvas(
         modifier
             .fillMaxSize()
@@ -262,12 +299,12 @@ private fun PuzzleBoardView(
                 game = game,
                 layout = rememberUpdatedState(layout),
                 snapToBoard = rememberUpdatedState(snapToBoard),
-                haptics = LocalHapticFeedback.current,
+                onSnap = rememberUpdatedState(onSnap),
                 onMoveEnd = rememberUpdatedState(onMoveEnd),
             ),
     ) {
         game.version // subscribe: redraw whenever the board changes
-        layout?.let { drawPuzzle(game, it, colors) }
+        layout?.let { drawPuzzle(game, it, colors, SnapGlow(glowing, glow.value)) }
     }
 }
 
@@ -279,7 +316,7 @@ private fun Modifier.puzzleGestures(
     game: PuzzleGame,
     layout: State<BoardLayout?>,
     snapToBoard: State<Boolean>,
-    haptics: HapticFeedback,
+    onSnap: State<(Set<Int>) -> Unit>,
     onMoveEnd: State<() -> Unit>,
 ): Modifier {
     val board = game.cut.board
@@ -287,7 +324,8 @@ private fun Modifier.puzzleGestures(
     /** After any move: keep the group reachable, join neighbours, maybe solve, then persist. */
     fun settle(i: Int) {
         layout.value?.let { board.keepGroupReachable(i, it.screen) }
-        if (board.drop(i, snapToBoard.value)) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        val snapped = board.drop(i, snapToBoard.value)
+        if (snapped.isNotEmpty()) onSnap.value(snapped)
         if (board.isSolved) game.solved = true
         game.version++
         onMoveEnd.value()
@@ -332,6 +370,7 @@ internal suspend fun PointerInputScope.dragGroups(
     var downAt = Offset.Zero
     var caughtUp = false
     fun finish() {
+        game.lifted = emptySet()
         dragging?.let(settle)
         dragging = null
     }
@@ -347,6 +386,7 @@ internal suspend fun PointerInputScope.dragGroups(
                 downAt = touches.touchOf(trigger)
                 dragging = layout.value?.let { hitTest(game.cut, it, downAt) }?.also {
                     board.bringToFront(it)
+                    game.lifted = board.groupMembers(it)
                     game.version++
                 }
             },
@@ -384,7 +424,7 @@ private suspend fun PointerInputScope.recordTouches(touches: MutableMap<PointerI
 /** Where [change]'s finger touched down, per [recordTouches]; its current position if that was missed. */
 private fun Map<PointerId, Offset>.touchOf(change: PointerInputChange) = get(change.id) ?: change.position
 
-private fun DrawScope.drawPuzzle(game: PuzzleGame, layout: BoardLayout, colors: PuzzleColors) {
+private fun DrawScope.drawPuzzle(game: PuzzleGame, layout: BoardLayout, colors: PuzzleColors, glow: SnapGlow) {
     val cut = game.cut
     val board = cut.board
     val boardSize = Size(cut.source.width * layout.scale, cut.source.height * layout.scale)
@@ -398,24 +438,70 @@ private fun DrawScope.drawPuzzle(game: PuzzleGame, layout: BoardLayout, colors: 
             alpha = HINT_ALPHA,
         )
     }
-    for (i in board.drawOrder) {
-        val piece = cut.pieces[i]
-        val topLeft = layout.originOffset + Offset(
-            cut.pieceLeft(board.x(i)) * layout.scale,
-            cut.pieceTop(board.y(i)) * layout.scale,
-        )
-        val center = layout.originOffset + Offset(
-            cut.pieceCenterX(board.x(i)) * layout.scale,
-            cut.pieceCenterY(board.y(i)) * layout.scale,
-        )
-        val dstSize = IntSize(
-            (piece.image.width * layout.scale).roundToInt(),
-            (piece.image.height * layout.scale).roundToInt(),
-        )
-        rotate(degrees = board.turns(i) * PuzzleBoard.QUARTER_TURN_DEGREES, pivot = center) {
-            drawImage(piece.image, dstOffset = topLeft.round(), dstSize = dstSize)
-            drawImage(piece.outline, dstOffset = topLeft.round(), dstSize = dstSize, colorFilter = colors.pieceOutline)
+    // The dragged group is drawn last, over a shadow of its own, so it reads as lifted off the table and
+    // shows at a glance which pieces came along.
+    val lifted = game.lifted
+    for (i in board.drawOrder) if (i !in lifted) drawPiece(cut, layout, i, colors, glow)
+    if (lifted.isEmpty()) return
+    val shadow = LiftShadowOffset.toPx()
+    translate(shadow, shadow) {
+        for (i in board.drawOrder) {
+            if (i in lifted) {
+                placePiece(cut, layout, i) { piece, offset, size ->
+                    drawImage(piece.image, dstOffset = offset, dstSize = size, colorFilter = colors.liftShadow)
+                }
+            }
         }
+    }
+    for (i in board.drawOrder) if (i in lifted) drawPiece(cut, layout, i, colors, glow)
+}
+
+/** Draws piece [i] with its outline, washed in the accent colour while it [glow]s from a snap. */
+private fun DrawScope.drawPiece(cut: CutPuzzle, layout: BoardLayout, i: Int, colors: PuzzleColors, glow: SnapGlow) =
+    placePiece(cut, layout, i) { piece, offset, size ->
+        drawImage(piece.image, dstOffset = offset, dstSize = size)
+        drawImage(piece.outline, dstOffset = offset, dstSize = size, colorFilter = colors.pieceOutline)
+        if (glow.strength > 0f && i in glow.pieces) {
+            drawImage(
+                piece.image,
+                dstOffset = offset,
+                dstSize = size,
+                alpha = glow.strength * SNAP_GLOW_FILL_ALPHA,
+                colorFilter = colors.snapGlow,
+            )
+            drawImage(
+                piece.outline,
+                dstOffset = offset,
+                dstSize = size,
+                alpha = glow.strength,
+                colorFilter = colors.snapGlow,
+            )
+        }
+    }
+
+/** Runs [draw] with piece [i]'s image offset and size, turned the way the piece lies on the board. */
+private inline fun DrawScope.placePiece(
+    cut: CutPuzzle,
+    layout: BoardLayout,
+    i: Int,
+    draw: DrawScope.(PieceImage, IntOffset, IntSize) -> Unit,
+) {
+    val board = cut.board
+    val piece = cut.pieces[i]
+    val topLeft = layout.originOffset + Offset(
+        cut.pieceLeft(board.x(i)) * layout.scale,
+        cut.pieceTop(board.y(i)) * layout.scale,
+    )
+    val center = layout.originOffset + Offset(
+        cut.pieceCenterX(board.x(i)) * layout.scale,
+        cut.pieceCenterY(board.y(i)) * layout.scale,
+    )
+    val dstSize = IntSize(
+        (piece.image.width * layout.scale).roundToInt(),
+        (piece.image.height * layout.scale).roundToInt(),
+    )
+    rotate(degrees = board.turns(i) * PuzzleBoard.QUARTER_TURN_DEGREES, pivot = center) {
+        draw(piece, topLeft.round(), dstSize)
     }
 }
 
