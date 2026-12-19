@@ -124,6 +124,9 @@ class PuzzleGame(
     var version by mutableIntStateOf(0)
     var showHint by mutableStateOf(false)
     var solved by mutableStateOf(false)
+
+    /** The pieces of the group being dragged, drawn lifted; empty when nothing is. */
+    var lifted by mutableStateOf(emptySet<Int>())
 }
 
 // Everything after savedState is a test seam with the production default: the system creates it from app and
