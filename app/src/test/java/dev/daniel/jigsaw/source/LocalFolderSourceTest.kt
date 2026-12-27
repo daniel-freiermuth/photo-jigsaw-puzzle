@@ -152,6 +152,13 @@ class LocalFolderSourceTest {
     }
 }
 
+/** What Parcel.readException re-throws from a remote provider, besides the exceptions with a meaning of their own. */
+private val providerFailures = listOf(
+    IllegalStateException("not ready"),
+    UnsupportedOperationException("Search not supported"),
+    NullPointerException("provider bug"),
+)
+
 class ReadDocumentTest {
 
     /** ExternalStorageProvider's isChildDocument check on a tree URI fails this way when it can't resolve a file. */
@@ -178,6 +185,39 @@ class ReadDocumentTest {
             readDocument("content://t/a", folderReadable = { true }) { throw SecurityException("Permission Denial") }
         }
     }
+
+    @Test
+    fun `a provider failing on one picture of a readable folder is reported as a failed read, not a crash`() {
+        for (failure in providerFailures) {
+            val e = assertThrows<java.io.IOException> {
+                readDocument("content://t/a", folderReadable = { true }) { throw failure }
+            }
+            assertEquals(java.io.IOException::class.java, e.javaClass)
+            assertSame(failure, e.cause)
+        }
+    }
+
+    @Test
+    fun `a provider failing on a picture and on its folder is reported as an unavailable folder`() {
+        for (failure in providerFailures) {
+            val e = assertThrows<FolderUnavailableException> {
+                readDocument("content://t/a", folderReadable = { false }) { throw failure }
+            }
+            assertSame(failure, e.cause)
+        }
+    }
+
+    @Test
+    fun `a provider failing while the picture's bytes are read is reported as a failed read`() {
+        val failure = IllegalStateException("closed")
+        val stream = object : java.io.InputStream() {
+            override fun read(): Int = throw failure
+        }
+        val e = assertThrows<java.io.IOException> {
+            readDocument("content://t/a", folderReadable = { true }) { stream }
+        }
+        assertSame(failure, e.cause)
+    }
 }
 
 class ResolverDocumentTreeTest {
@@ -196,9 +236,29 @@ class ResolverDocumentTreeTest {
                 "isNull" -> rows[position][column!!] == null
                 "getString" -> rows[position][column!!] as String?
                 "getLong" -> rows[position][column!!] as Long
+                "close" -> Unit
                 else -> error("Unexpected cursor call ${method.name}")
             }
         } as Cursor
+    }
+
+    /** A cursor whose provider throws [failure] when asked for its rows. */
+    private fun failingCursor(failure: RuntimeException): Cursor =
+        Proxy.newProxyInstance(Cursor::class.java.classLoader, arrayOf(Cursor::class.java)) { _, method, _ ->
+            if (method.name == "close") Unit else throw failure
+        } as Cursor
+
+    @Test
+    fun `a subfolder whose rows can't be read is reported as an unavailable folder, not as missing`() {
+        for (failure in providerFailures + IllegalArgumentException("bad row")) {
+            val e = assertThrows<java.io.IOException> {
+                queryFolder<Any>("primary:sub", isRoot = false, rootReadable = { true }) {
+                    ResolverDocumentTree.documents(failingCursor(failure))
+                }
+            }
+            assertEquals(FolderUnavailableException::class.java, e.javaClass)
+            assertSame(failure, e.cause)
+        }
     }
 
     @Test
@@ -280,6 +340,18 @@ class QueryFolderTest {
                 queryFolder<Any>("primary:a", isRoot = isRoot, rootReadable = { true }) { throw denied }
             }
             assertSame(denied, e.cause)
+        }
+    }
+
+    @Test
+    fun `any other provider failure is reported as an unavailable folder, for the picked folder and a subfolder`() {
+        for (failure in providerFailures) {
+            for (isRoot in listOf(true, false)) {
+                val e = assertThrows<FolderUnavailableException> {
+                    queryFolder<Any>("primary:a", isRoot = isRoot, rootReadable = { true }) { throw failure }
+                }
+                assertSame(failure, e.cause)
+            }
         }
     }
 }
