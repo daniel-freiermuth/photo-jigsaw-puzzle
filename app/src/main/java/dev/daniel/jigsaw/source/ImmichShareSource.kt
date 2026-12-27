@@ -21,7 +21,7 @@ import okhttp3.OkHttpClient
  *
  * Uses `GET /api/shared-links/me`; for album shares the assets come from `GET /api/albums/{id}` on
  * Immich 2 and older, or `POST /api/search/metadata` on servers whose album response no longer embeds
- * assets. Immich 3.0 and 3.1 can't answer that search, so there the timeline API lists the album. Every
+ * assets. Immich 3.0 and 3.1 do neither for a share, so album shares need 3.2 or newer there. Every
  * request carries the share `key` (or custom-URL `slug`) query parameter instead of a user session.
  */
 class ImmichShareSource(
@@ -59,13 +59,8 @@ class ImmichShareSource(
     private fun get(url: String) = Http.getText(HttpResource(url), client)
 
     private fun albumAssets(albumId: String): List<ImmichAsset> {
-        WireJson.decodeFromString<Album>(get(api("albums/$albumId"))).assets?.let { return parseAssets(it) }
-        return try {
-            searchAlbum(albumId)
-        } catch (e: HttpStatusException) {
-            if (e.code !in SEARCH_UNSUPPORTED) throw e
-            albumTimeline(albumId)
-        }
+        val embedded = WireJson.decodeFromString<Album>(get(api("albums/$albumId"))).assets
+        return if (embedded != null) parseAssets(embedded) else searchAlbum(albumId)
     }
 
     private fun searchAlbum(albumId: String): List<ImmichAsset> = buildList {
@@ -77,15 +72,6 @@ class ImmichShareSource(
             addAll(parseAssets(page.items))
             cursor = page.nextCursor
         } while (cursor != null)
-    }
-
-    /** The timeline API is internal to Immich: only for the released 3.0 and 3.1 servers, which won't change. */
-    private fun albumTimeline(albumId: String): List<ImmichAsset> {
-        val buckets = api("timeline/buckets").withQuery("albumId", albumId)
-        return WireJson.decodeFromString<List<TimeBucketKey>>(get(buckets)).flatMap { key ->
-            val bucket = api("timeline/bucket").withQuery("albumId", albumId).withQuery("timeBucket", key.timeBucket)
-            parseTimelineBucket(WireJson.decodeFromString(get(bucket)))
-        }
     }
 
     private fun api(path: String): String = share.base.newBuilder()
@@ -127,10 +113,6 @@ class ImmichShareSource(
         class Page(val items: List<Asset>, val nextCursor: String? = null)
     }
 
-    /** One entry of `GET /api/timeline/buckets`. */
-    @Serializable
-    private class TimeBucketKey(val timeBucket: String)
-
     /**
      * An `AssetResponseDto`. When the share hides metadata, the server leaves out [originalFileName] and
      * [fileCreatedAt] but still sends [localDateTime], the capture time on the camera's clock.
@@ -143,16 +125,6 @@ class ImmichShareSource(
         val fileCreatedAt: String? = null,
         val localDateTime: String? = null,
         val thumbhash: String? = null,
-    )
-
-    /** `GET /api/timeline/bucket`: columnar, one parallel list per field. */
-    @Serializable
-    internal class TimelineBucket(
-        val id: List<String>? = null,
-        val isImage: List<Boolean?>? = null,
-        val isTrashed: List<Boolean?>? = null,
-        val fileCreatedAt: List<String?>? = null,
-        val thumbhash: List<String?>? = null,
     )
 
     companion object {
@@ -183,12 +155,6 @@ class ImmichShareSource(
         /** The most `POST /api/search/metadata` returns at once. */
         private const val SEARCH_PAGE_SIZE = 1000
 
-        /**
-         * How servers without the `filter` search answer a share: Immich 3.0.0 and 3.0.1 forbid shares to
-         * search (403), 3.0.2 to 3.1 ignore `filter` and then miss the album restriction (400).
-         */
-        private val SEARCH_UNSUPPORTED = setOf(400, 403)
-
         /** Search body for the album's pictures. Without `trashedAt` the server includes trashed ones. */
         internal fun albumQuery(albumId: String, cursor: String?): String = buildJsonObject {
             putJsonObject("filter") {
@@ -210,22 +176,6 @@ class ImmichShareSource(
                     thumbhash = it.thumbhash?.ifEmpty { null },
                 )
             }
-
-        /**
-         * Timeline buckets are columnar: parallel arrays per field. Returns every non-trashed image,
-         * named by capture time since filenames aren't part of this payload.
-         */
-        internal fun parseTimelineBucket(bucket: TimelineBucket): List<ImmichAsset> {
-            val ids = bucket.id ?: return emptyList()
-            return ids.indices
-                .filter { bucket.isImage?.getOrNull(it) == true && bucket.isTrashed?.getOrNull(it) != true }
-                .map { i ->
-                    val id = ids[i]
-                    val createdAt = bucket.fileCreatedAt?.getOrNull(i)
-                    val thumbhash = bucket.thumbhash?.getOrNull(i)?.ifEmpty { null }
-                    ImmichAsset(id, captureLabel(createdAt) ?: id, parseIsoTimestamp(createdAt), thumbhash)
-                }
-        }
 
         /** `YYYY-MM-DD HH:MM` of an ISO [timestamp], to name a picture whose filename isn't known. */
         private fun captureLabel(timestamp: String?): String? =
