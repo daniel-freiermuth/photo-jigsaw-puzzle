@@ -27,6 +27,11 @@ import java.io.OutputStream
 data class AppConfig(
     val sources: List<SourceConfig> = emptyList(),
     val settings: PuzzleSettings = PuzzleSettings(),
+    /**
+     * False when the stored file didn't say what the sources are (corrupt, or another format): [sources] being
+     * empty then doesn't mean the user has none, so nothing belonging to a source may be deleted. Not stored.
+     */
+    val sourcesRead: Boolean = true,
 )
 
 /**
@@ -75,9 +80,10 @@ internal object LegacyPreferences {
 /**
  * [AppConfig] as JSON. Read one value at a time: an unknown or broken source entry costs only that source
  * ([StoredSources.decode]) and a value of the wrong type only that setting, so a bad setting never takes the
- * sources (and with them their puzzle saves) down. A file that isn't a JSON object counts as nothing
- * configured, as an unreadable preferences file did, so it never crashes the app on start, and the next save
- * replaces it.
+ * sources (and with them their puzzle saves) down. A file that isn't a JSON object, or has no `sources` array,
+ * reads as no sources with [AppConfig.sourcesRead] false. Not as a CorruptionException: without a corruption
+ * handler DataStore would then refuse every later save too, and with one it would replace the file on reading,
+ * so the next start would take the sources for removed. This way the file stays until the next save replaces it.
  */
 internal object AppConfigSerializer : Serializer<AppConfig> {
     private const val TAG = "AppConfigSerializer"
@@ -106,17 +112,20 @@ internal object AppConfigSerializer : Serializer<AppConfig> {
         } catch (e: SerializationException) {
             // Not `e` itself: its message quotes the JSON, with the sources' share links, keys and passwords.
             Log.w(TAG, "Stored config is unreadable, starting with none (${e::class.simpleName})")
-            return defaultValue
+            return AppConfig(sourcesRead = false)
         }
         val defaults = ConfigFile()
+        val sources = file["sources"] as? JsonArray
+        if (sources == null) Log.w(TAG, "Stored config has no readable sources, starting with none")
         return AppConfig(
-            sources = StoredSources.decode(file["sources"] as? JsonArray ?: defaults.sources),
+            sources = StoredSources.decode(sources ?: defaults.sources),
             settings = PuzzleSettings(
                 snapToBoard = file.literal("snapToBoard")?.booleanOrNull ?: defaults.snapToBoard,
                 rotatePieces = file.literal("rotatePieces")?.booleanOrNull ?: defaults.rotatePieces,
                 showSeams = file.literal("showSeams")?.booleanOrNull ?: defaults.showSeams,
                 pieces = PieceCount.fromTarget(file.literal("pieces")?.intOrNull ?: defaults.pieces),
             ),
+            sourcesRead = sources != null,
         )
     }
 

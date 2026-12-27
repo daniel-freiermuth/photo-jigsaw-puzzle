@@ -680,6 +680,41 @@ class AppViewModelTest {
     }
 
     @Test
+    fun `a config that isn't JSON keeps the puzzle saves and gallery listings`() = runTest {
+        assertSavesSurvive(config = "{\"sources\": [")
+    }
+
+    @Test
+    fun `a config whose sources aren't an array keeps the puzzle saves and gallery listings`() = runTest {
+        assertSavesSurvive(config = """{"sources": "x", "snapToBoard": true}""")
+    }
+
+    /** Starts the app twice on [config], showing the gallery, and checks that nothing saved was deleted. */
+    private suspend fun TestScope.assertSavesSurvive(config: String) {
+        val file = File(tmp, "datastore/config.json").apply {
+            parentFile!!.mkdirs()
+            writeText(config)
+        }
+        PuzzleStore(File(tmp, "puzzles")).save(image.puzzleKey, SavedPuzzle.Solved)
+        val listings = ImageListStore(File(tmp, "gallery/listings.json"), StandardTestDispatcher(testScheduler))
+        listings.save(mapOf(source.id to listOf(image.image)))
+
+        // Twice: were the file replaced on reading, the next start would find a valid config without sources.
+        repeat(2) {
+            val run = CoroutineScope(Job())
+            val vm = viewModel(storeScope = run)
+            vm.feed.refresh()
+            advanceUntilIdle()
+            run.cancel()
+
+            assertEquals(emptyList<SourceConfig>(), vm.sources)
+            assertEquals(SavedPuzzle.Solved, saved)
+            assertEquals(mapOf(source.id to listOf(image.image)), listings.load())
+            assertEquals(config, file.readText())
+        }
+    }
+
+    @Test
     fun `object- or array-valued settings read as their defaults`() = runTest {
         val stored = AppConfig(sources = listOf(source), settings = PuzzleSettings(rotatePieces = true))
         File(tmp, "datastore/config.json").apply {

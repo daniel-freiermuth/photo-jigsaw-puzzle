@@ -229,10 +229,12 @@ class AppViewModel @JvmOverloads constructor(
             if (stored != null) {
                 sources = stored.sources
                 settings = stored.settings
+            }
+            // Not after a failed read or from a corrupt file: that would delete the saves of every source.
+            if (stored != null && stored.sourcesRead) {
                 sourcesRead = true
                 // Sources dropped on load (types an update removed) never pass through removeSource. Queued
                 // before anything can be added, so it runs before any save of a source added from here on.
-                // Not after a failed read: that would delete the saves of every source.
                 val kept = stored.sources.map { it.id }
                 launch(puzzleIo) { puzzles.keepOnlySources(kept) }
             }
