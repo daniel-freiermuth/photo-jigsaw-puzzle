@@ -19,10 +19,9 @@ import okhttp3.OkHttpClient
 /**
  * Lists images in an Immich shared link (album or individual-assets share).
  *
- * Uses `GET /api/shared-links/me`; for album shares the assets come from `GET /api/albums/{id}` on
- * Immich 2 and older, or `POST /api/search/metadata` on servers whose album response no longer embeds
- * assets. Immich 3.0 and 3.1 do neither for a share, so album shares need 3.2 or newer there. Every
- * request carries the share `key` (or custom-URL `slug`) query parameter instead of a user session.
+ * Uses `GET /api/shared-links/me`; for album shares the assets come from `POST /api/search/metadata`,
+ * which needs Immich 3.2 or newer. Every request carries the share `key` (or custom-URL `slug`) query
+ * parameter instead of a user session.
  */
 class ImmichShareSource(
     shareUrl: String,
@@ -34,10 +33,11 @@ class ImmichShareSource(
 
     override suspend fun listImages(): List<RemoteImage> = withContext(ioDispatcher) {
         val assets = try {
-            val link = WireJson.decodeFromString<SharedLink>(get(api("shared-links/me")))
+            val answer = Http.getText(HttpResource(api("shared-links/me")), client)
+            val link = WireJson.decodeFromString<SharedLink>(answer)
             val direct = link.assets.orEmpty()
             val albumId = link.album?.id
-            if (direct.isEmpty() && albumId != null) albumAssets(albumId) else parseAssets(direct)
+            if (direct.isEmpty() && albumId != null) searchAlbum(albumId) else parseAssets(direct)
         } catch (e: SerializationException) {
             throw UnexpectedResponseException("Unexpected response from Immich", e)
         }
@@ -55,13 +55,6 @@ class ImmichShareSource(
 
     private fun rendition(asset: ImmichAsset, size: String) =
         HttpResource(api("assets/${asset.id}/thumbnail").withQuery("size", size), revision = asset.thumbhash)
-
-    private fun get(url: String) = Http.getText(HttpResource(url), client)
-
-    private fun albumAssets(albumId: String): List<ImmichAsset> {
-        val embedded = WireJson.decodeFromString<Album>(get(api("albums/$albumId"))).assets
-        return if (embedded != null) parseAssets(embedded) else searchAlbum(albumId)
-    }
 
     private fun searchAlbum(albumId: String): List<ImmichAsset> = buildList {
         val url = api("search/metadata")
@@ -101,10 +94,6 @@ class ImmichShareSource(
 
     @Serializable
     private class AlbumRef(val id: String)
-
-    /** `GET /api/albums/{id}`; newer servers no longer embed [assets]. */
-    @Serializable
-    private class Album(val assets: List<Asset>? = null)
 
     /** `POST /api/search/metadata`, one page; [Page.nextCursor] is null on the last. */
     @Serializable

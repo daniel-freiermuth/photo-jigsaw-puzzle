@@ -99,29 +99,10 @@ class ImmichShareSourceTest {
     }
 
     @Test
-    fun `an album share on an older server takes the assets embedded in the album`() = runTest {
-        serve(
-            mapOf(
-                "/immich/api/shared-links/me" to """{"assets":[],"album":{"id":"al1"}}""",
-                "/immich/api/albums/al1" to
-                    """{"id":"al1","assets":[{"id":"b","type":"IMAGE","originalFileName":"b.png"}]}""",
-            ),
-        )
-        assertEquals(
-            listOf(image("b", "b.png", api = "/immich/api?slug=summer")),
-            source("/immich/s/summer").listImages(),
-        )
-        val requests = requests()
-        assertEquals(listOf("/immich/api/shared-links/me", "/immich/api/albums/al1"), requests.map { it.encodedPath })
-        assertEquals(listOf("summer", "summer"), requests.map { it.queryParameter("slug") })
-    }
-
-    @Test
-    fun `an album share on a newer server searches the album page by page, leaving out trashed pictures`() = runTest {
+    fun `an album share searches the album page by page, leaving out trashed pictures`() = runTest {
         serve(
             mapOf(
                 "/api/shared-links/me" to """{"assets":[],"album":{"id":"al1"}}""",
-                "/api/albums/al1" to """{"id":"al1","assetCount":2}""",
                 "/api/search/metadata" to
                     """{"assets":{"count":1,"items":[{"id":"c","type":"IMAGE","originalFileName":"c.jpg",
                         "fileCreatedAt":"2026-10-13T09:58:52.749Z","thumbhash":"hc"}],
@@ -140,10 +121,10 @@ class ImmichShareSourceTest {
         )
         val requests = List(server.requestCount) { server.takeRequest() }
         assertEquals(
-            listOf("/api/shared-links/me", "/api/albums/al1", "/api/search/metadata", "/api/search/metadata"),
+            listOf("/api/shared-links/me", "/api/search/metadata", "/api/search/metadata"),
             requests.map { it.url.encodedPath },
         )
-        assertEquals(List(4) { "k3y" }, requests.map { it.url.queryParameter("key") })
+        assertEquals(List(3) { "k3y" }, requests.map { it.url.queryParameter("key") })
         val filter = """{"albumIds":{"any":["al1"]},"type":{"eq":"IMAGE"},"trashedAt":{"eq":null}}"""
         assertEquals(
             listOf("""{"filter":$filter,"size":1000}""", """{"filter":$filter,"size":1000,"cursor":"p\"2"}""")
@@ -153,16 +134,24 @@ class ImmichShareSourceTest {
     }
 
     @Test
-    fun `a custom link searches its album with the slug`() = runTest {
+    fun `a custom link on a server under a sub-path searches its album with the slug`() = runTest {
         serve(
             mapOf(
-                "/api/shared-links/me" to """{"assets":[],"album":{"id":"al1"}}""",
-                "/api/albums/al1" to """{"id":"al1"}""",
-                "/api/search/metadata" to """{"assets":{"count":0,"items":[],"nextPage":null,"nextCursor":null}}""",
+                "/immich/api/shared-links/me" to """{"assets":[],"album":{"id":"al1"}}""",
+                "/immich/api/search/metadata" to
+                    """{"assets":{"items":[{"id":"b","type":"IMAGE","originalFileName":"b.png"}],"nextCursor":null}}""",
             ),
         )
-        assertEquals(emptyList<RemoteImage>(), source("/s/summer").listImages())
-        assertEquals(List(3) { "summer" }, requests().map { it.queryParameter("slug") })
+        assertEquals(
+            listOf(image("b", "b.png", api = "/immich/api?slug=summer")),
+            source("/immich/s/summer").listImages(),
+        )
+        val requests = requests()
+        assertEquals(
+            listOf("/immich/api/shared-links/me", "/immich/api/search/metadata"),
+            requests.map { it.encodedPath },
+        )
+        assertEquals(listOf("summer", "summer"), requests.map { it.queryParameter("slug") })
     }
 
     @Test
@@ -170,7 +159,6 @@ class ImmichShareSourceTest {
         serve(
             mapOf(
                 "/api/shared-links/me" to """{"assets":[],"album":{"id":"al1"}}""",
-                "/api/albums/al1" to """{"id":"al1"}""",
             ),
         )
         val failure = runCatching { source("/share/k3y").listImages() }.exceptionOrNull()
@@ -183,7 +171,6 @@ class ImmichShareSourceTest {
             mapOf("/api/shared-links/me" to "<html>login</html>"),
             mapOf(
                 "/api/shared-links/me" to """{"assets":[],"album":{"id":"al1"}}""",
-                "/api/albums/al1" to """{"id":"al1"}""",
                 "/api/search/metadata" to """{"albums":{}}""",
             ),
         )
