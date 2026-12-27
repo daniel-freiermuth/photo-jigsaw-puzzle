@@ -11,6 +11,7 @@ import androidx.datastore.core.DataStoreFactory
 import androidx.lifecycle.SavedStateHandle
 import dev.daniel.jigsaw.AppConfig
 import dev.daniel.jigsaw.AppConfigSerializer
+import dev.daniel.jigsaw.WireJson
 import dev.daniel.jigsaw.appConfigMigrations
 import dev.daniel.jigsaw.puzzle.Bounds
 import dev.daniel.jigsaw.puzzle.CutPuzzle
@@ -48,6 +49,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -692,6 +695,46 @@ class AppViewModelTest {
     @Test
     fun `a config whose sources aren't an array keeps the puzzle saves and gallery listings`() = runTest {
         assertSavesSurvive(config = """{"sources": "x", "snapToBoard": true}""")
+    }
+
+    @Test
+    fun `saving over a config that isn't JSON keeps the puzzle saves of its sources`() = runTest {
+        assertSavesSurviveChanges(config = "{\"sources\": [")
+    }
+
+    @Test
+    fun `saving over a config whose sources aren't an array keeps the puzzle saves of its sources`() = runTest {
+        assertSavesSurviveChanges(config = """{"sources": "x", "snapToBoard": true}""")
+    }
+
+    /** Changes a setting and adds a source on top of [config], restarting the app after each. */
+    private suspend fun TestScope.assertSavesSurviveChanges(config: String) {
+        val file = File(tmp, "datastore/config.json").apply {
+            parentFile!!.mkdirs()
+            writeText(config)
+        }
+        PuzzleStore(File(tmp, "puzzles")).save(image.puzzleKey, SavedPuzzle.Solved)
+        suspend fun run(use: (AppViewModel) -> Unit) {
+            val scope = CoroutineScope(Job())
+            use(viewModel(storeScope = scope))
+            advanceUntilIdle()
+            scope.cancel()
+            assertEquals(SavedPuzzle.Solved, saved)
+        }
+
+        run { vm -> vm.updateSettings { it.copy(rotatePieces = true) } }
+        run { vm -> vm.addSource(folder) }
+        run { vm ->
+            assertEquals(listOf(folder), vm.sources)
+            assertTrue(vm.settings.rotatePieces)
+            vm.feed.refresh()
+        }
+        // The new file does say what the sources are, so the gallery saves their listings again.
+        val listings = ImageListStore(File(tmp, "gallery/listings.json"), StandardTestDispatcher(testScheduler))
+        assertEquals(setOf(folder.id), listings.load().keys)
+        // The lost sources' links and ids are only in there.
+        val stored = WireJson.decodeFromString<JsonObject>(file.readText())
+        assertEquals(JsonPrimitive(config), stored["unreadable"])
     }
 
     /** Starts the app twice on [config], showing the gallery, and checks that nothing saved was deleted. */
