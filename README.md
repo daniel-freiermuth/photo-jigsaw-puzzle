@@ -10,7 +10,7 @@ a thumbnail and a full-size version. Built in:
 | Type | What you add | How it's read |
 |---|---|---|
 | **Folder on this device** | a folder chosen in the system folder picker (internal storage, SD card, or any document provider) | Storage Access Framework: the picker grants read access to that folder tree, kept with `takePersistableUriPermission` until the source is removed, so the app needs no storage permission. Lists the folder and its subfolders (up to 200 folders); files and folders whose names start with `.` (trash, thumbnail caches) are skipped. Gallery and puzzle both decode the file itself. |
-| **Immich** shared link | `https://photos.example.com/share/<key>` or custom `…/s/<slug>` | `GET /api/shared-links/me`; album shares list assets via `/api/albums/{id}` on Immich 2 and older, or `POST /api/search/metadata` on Immich 3.2 and newer. Album shares on Immich 3.0 and 3.1 are not supported: update the server. Gallery uses `size=thumbnail`, puzzles use the ~1440 px `size=preview`. Videos are skipped. Password-protected Immich links are not supported. |
+| **Immich** shared link | `https://photos.example.com/share/<key>` or custom `…/s/<slug>` | `GET /api/shared-links/me`; album shares list assets via `POST /api/search/metadata`, which needs Immich 3.2 or newer. Gallery uses `size=thumbnail`, puzzles use the ~1440 px `size=preview`. Videos are skipped. Password-protected Immich links are not supported. |
 
 Adding a new backend: implement `ImageSource`, add a `SourceConfig` variant (`@Serializable` with a new
 `@SerialName`, its stored `type`), and wire it in `toImageSource()` and the add-source dialog. Pictures are
