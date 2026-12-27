@@ -236,8 +236,11 @@ class AppViewModel @JvmOverloads constructor(
                 sourcesRead = true
                 // Sources dropped on load (types an update removed) never pass through removeSource. Queued
                 // before anything can be added, so it runs before any save of a source added from here on.
-                val kept = stored.sources.map { it.id }
-                launch(puzzleIo) { puzzles.keepOnlySources(kept) }
+                // Not once a corrupt file was saved over: the saves of the sources it held would go.
+                if (stored.unreadable == null) {
+                    val kept = stored.sources.map { it.id }
+                    launch(puzzleIo) { puzzles.keepOnlySources(kept) }
+                }
             }
             loaded = true
             (screen as? Screen.Puzzle)?.let { reopen(it.key) }

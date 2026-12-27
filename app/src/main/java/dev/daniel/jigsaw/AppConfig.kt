@@ -19,6 +19,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import java.io.InputStream
 import java.io.OutputStream
@@ -32,6 +33,11 @@ data class AppConfig(
      * empty then doesn't mean the user has none, so nothing belonging to a source may be deleted. Not stored.
      */
     val sourcesRead: Boolean = true,
+    /**
+     * The text of a stored file that didn't say what the sources are, kept by every later save: the lost sources'
+     * links and ids are only in there. While it is set, puzzle saves of sources not in [sources] may be theirs.
+     */
+    val unreadable: String? = null,
 )
 
 /**
@@ -83,7 +89,8 @@ internal object LegacyPreferences {
  * sources (and with them their puzzle saves) down. A file that isn't a JSON object, or has no `sources` array,
  * reads as no sources with [AppConfig.sourcesRead] false. Not as a CorruptionException: without a corruption
  * handler DataStore would then refuse every later save too, and with one it would replace the file on reading,
- * so the next start would take the sources for removed. This way the file stays until the next save replaces it.
+ * so the next start would take the sources for removed. This way the file stays until the next save replaces it,
+ * which keeps its text as [AppConfig.unreadable].
  */
 internal object AppConfigSerializer : Serializer<AppConfig> {
     private const val TAG = "AppConfigSerializer"
@@ -103,6 +110,7 @@ internal object AppConfigSerializer : Serializer<AppConfig> {
             rotatePieces = config.settings.rotatePieces,
             showSeams = config.settings.showSeams,
             pieces = config.settings.pieces.target,
+            unreadable = config.unreadable,
         ),
     )
 
@@ -112,7 +120,7 @@ internal object AppConfigSerializer : Serializer<AppConfig> {
         } catch (e: SerializationException) {
             // Not `e` itself: its message quotes the JSON, with the sources' share links, keys and passwords.
             Log.w(TAG, "Stored config is unreadable, starting with none (${e::class.simpleName})")
-            return AppConfig(sourcesRead = false)
+            return AppConfig(sourcesRead = false, unreadable = json)
         }
         val defaults = ConfigFile()
         val sources = file["sources"] as? JsonArray
@@ -126,6 +134,7 @@ internal object AppConfigSerializer : Serializer<AppConfig> {
                 pieces = PieceCount.fromTarget(file.literal("pieces")?.intOrNull ?: defaults.pieces),
             ),
             sourcesRead = sources != null,
+            unreadable = if (sources == null) json else (file["unreadable"] as? JsonPrimitive)?.contentOrNull,
         )
     }
 
@@ -145,5 +154,7 @@ internal object AppConfigSerializer : Serializer<AppConfig> {
         @EncodeDefault val showSeams: Boolean = false,
         /** [PieceCount.target]; counts this version doesn't offer read as the default. */
         @EncodeDefault val pieces: Int = PieceCount.DEFAULT.target,
+        /** [AppConfig.unreadable]; left out when there is none. */
+        val unreadable: String? = null,
     )
 }
