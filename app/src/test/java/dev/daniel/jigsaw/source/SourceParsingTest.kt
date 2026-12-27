@@ -67,8 +67,8 @@ class SourceParsingTest {
     fun `stored sources read what earlier versions saved and write the same format back`() {
         val camera = "content://com.android.externalstorage.documents/tree/primary%3ADCIM"
         val sources = listOf(
-            SourceConfig.ImmichShare("2", "Im", "https://p/share/k"),
-            SourceConfig.LocalFolder("3", "Camera", camera),
+            SourceConfig.ImmichShare(SourceId("2"), "Im", "https://p/share/k"),
+            SourceConfig.LocalFolder(SourceId("3"), "Camera", camera),
         )
         // The Immich entry byte for byte as the org.json encoder wrote it on a device (Android escapes `/`).
         val saved = """[{"type":"immich","id":"2","label":"Im","url":"https:\/\/p\/share\/k"},""" +
@@ -100,8 +100,8 @@ class SourceParsingTest {
         """.trimIndent()
         assertEquals(
             listOf(
-                SourceConfig.ImmichShare("1", "Im", "https://p/share/k"),
-                SourceConfig.LocalFolder("7", "Pics", "content://p/tree/x"),
+                SourceConfig.ImmichShare(SourceId("1"), "Im", "https://p/share/k"),
+                SourceConfig.LocalFolder(SourceId("7"), "Pics", "content://p/tree/x"),
             ),
             StoredSources.decode(json),
         )
@@ -127,9 +127,9 @@ class SourceParsingTest {
         """.trimIndent()
         assertEquals(
             listOf(
-                SourceConfig.LocalFolder("4", "Pics", "content://p/tree/x"),
-                SourceConfig.LocalFolder("8", "Empty segments", "content://p//tree//x"),
-                SourceConfig.LocalFolder("9", "Encoded", "content://p/%74ree/x"),
+                SourceConfig.LocalFolder(SourceId("4"), "Pics", "content://p/tree/x"),
+                SourceConfig.LocalFolder(SourceId("8"), "Empty segments", "content://p//tree//x"),
+                SourceConfig.LocalFolder(SourceId("9"), "Encoded", "content://p/%74ree/x"),
             ),
             StoredSources.decode(json),
         )
@@ -146,8 +146,8 @@ class SourceParsingTest {
         """.trimIndent()
         assertEquals(
             listOf(
-                SourceConfig.ImmichShare("1", "First", "https://p/share/a"),
-                SourceConfig.LocalFolder("2", "Pics", "content://p/tree/x"),
+                SourceConfig.ImmichShare(SourceId("1"), "First", "https://p/share/a"),
+                SourceConfig.LocalFolder(SourceId("2"), "Pics", "content://p/tree/x"),
             ),
             StoredSources.decode(json),
         )

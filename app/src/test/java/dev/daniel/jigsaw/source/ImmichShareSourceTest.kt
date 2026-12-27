@@ -66,7 +66,7 @@ class ImmichShareSourceTest {
     ): RemoteImage {
         val (path, auth) = api.split('?')
         return RemoteImage(
-            id = id,
+            id = ImageId(id),
             name = name,
             thumbnail = HttpResource(
                 server.url("$path/assets/$id/thumbnail?$auth&size=thumbnail").toString(),

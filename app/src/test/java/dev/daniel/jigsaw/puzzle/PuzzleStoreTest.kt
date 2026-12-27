@@ -1,5 +1,7 @@
 package dev.daniel.jigsaw.puzzle
 
+import dev.daniel.jigsaw.source.ImageId
+import dev.daniel.jigsaw.source.SourceId
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -34,6 +36,8 @@ class PuzzleStoreTest {
 
     private val rotated = inProgress.copy(board = inProgress.board.copy(turns = listOf(3, 2, 0, 1), rotatable = true))
 
+    private fun key(source: String, image: String) = PuzzleKey(SourceId(source), ImageId(image))
+
     @Test
     fun `saves cut for a piece count this version does not offer keep their board and load as the default count`() {
         for (pieces in listOf(37, 192)) {
@@ -49,42 +53,42 @@ class PuzzleStoreTest {
 
     @Test
     fun `rotatable boards keep their turns through save and load`() {
-        PuzzleStore(tmp).save(PuzzleKey("s", "img"), rotated)
-        assertEquals(rotated, PuzzleStore(tmp).load(PuzzleKey("s", "img")))
+        PuzzleStore(tmp).save(key("s", "img"), rotated)
+        assertEquals(rotated, PuzzleStore(tmp).load(key("s", "img")))
     }
 
     @Test
     fun `saves are kept per source and image and survive a new store instance`() {
         PuzzleStore(tmp).apply {
-            save(PuzzleKey("source-a", "/photos/beach.jpg"), inProgress)
-            save(PuzzleKey("source-a", "/photos/forest.jpg"), SavedPuzzle.Solved)
+            save(key("source-a", "/photos/beach.jpg"), inProgress)
+            save(key("source-a", "/photos/forest.jpg"), SavedPuzzle.Solved)
         }
         val reopened = PuzzleStore(tmp)
-        assertEquals(inProgress, reopened.load(PuzzleKey("source-a", "/photos/beach.jpg")))
-        assertEquals(SavedPuzzle.Solved, reopened.load(PuzzleKey("source-a", "/photos/forest.jpg")))
-        assertNull(reopened.load(PuzzleKey("source-b", "/photos/beach.jpg")))
+        assertEquals(inProgress, reopened.load(key("source-a", "/photos/beach.jpg")))
+        assertEquals(SavedPuzzle.Solved, reopened.load(key("source-a", "/photos/forest.jpg")))
+        assertNull(reopened.load(key("source-b", "/photos/beach.jpg")))
     }
 
     @Test
     fun `a later save replaces the earlier one`() {
         val store = PuzzleStore(tmp)
-        store.save(PuzzleKey("s", "img"), inProgress)
-        store.save(PuzzleKey("s", "img"), SavedPuzzle.Solved)
-        assertEquals(SavedPuzzle.Solved, store.load(PuzzleKey("s", "img")))
+        store.save(key("s", "img"), inProgress)
+        store.save(key("s", "img"), SavedPuzzle.Solved)
+        assertEquals(SavedPuzzle.Solved, store.load(key("s", "img")))
     }
 
     @Test
     fun `clear forgets one image, clearSource forgets a whole source`() {
         val store = PuzzleStore(tmp)
-        store.save(PuzzleKey("s1", "a"), inProgress)
-        store.save(PuzzleKey("s1", "b"), inProgress)
-        store.save(PuzzleKey("s2", "a"), inProgress)
-        store.clear(PuzzleKey("s1", "a"))
-        assertNull(store.load(PuzzleKey("s1", "a")))
-        assertEquals(inProgress, store.load(PuzzleKey("s1", "b")))
-        store.clearSource("s1")
-        assertNull(store.load(PuzzleKey("s1", "b")))
-        assertEquals(inProgress, store.load(PuzzleKey("s2", "a")))
+        store.save(key("s1", "a"), inProgress)
+        store.save(key("s1", "b"), inProgress)
+        store.save(key("s2", "a"), inProgress)
+        store.clear(key("s1", "a"))
+        assertNull(store.load(key("s1", "a")))
+        assertEquals(inProgress, store.load(key("s1", "b")))
+        store.clearSource(SourceId("s1"))
+        assertNull(store.load(key("s1", "b")))
+        assertEquals(inProgress, store.load(key("s2", "a")))
     }
 
     @Test
@@ -109,7 +113,7 @@ class PuzzleStoreTest {
     @Test
     fun `unreadable, foreign-format or inconsistent saves load as null`() {
         val store = PuzzleStore(tmp)
-        val key = PuzzleKey("s", "img")
+        val key = key("s", "img")
         store.save(key, inProgress)
         val file = tmp.walkTopDown().single { it.isFile }
         val inconsistent = encodedAndEdited(inProgress) { put("xs", numbers(0.0)) }

@@ -23,11 +23,13 @@ import dev.daniel.jigsaw.puzzle.PuzzleSettings
 import dev.daniel.jigsaw.puzzle.PuzzleStore
 import dev.daniel.jigsaw.puzzle.SavedPuzzle
 import dev.daniel.jigsaw.source.HttpResource
+import dev.daniel.jigsaw.source.ImageId
 import dev.daniel.jigsaw.source.ImageListStore
 import dev.daniel.jigsaw.source.ImageResource
 import dev.daniel.jigsaw.source.ImageSource
 import dev.daniel.jigsaw.source.RemoteImage
 import dev.daniel.jigsaw.source.SourceConfig
+import dev.daniel.jigsaw.source.SourceId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -65,10 +67,10 @@ class AppViewModelTest {
     @TempDir
     lateinit var tmp: File
 
-    private val source = SourceConfig.ImmichShare("src", "Pictures", "https://p/share/k")
+    private val source = SourceConfig.ImmichShare(SourceId("src"), "Pictures", "https://p/share/k")
     private val image = GalleryImage(
         source,
-        RemoteImage("a.jpg", "a", HttpResource("https://p/thumb/a.jpg"), HttpResource("https://p/a.jpg")),
+        RemoteImage(ImageId("a.jpg"), "a", HttpResource("https://p/thumb/a.jpg"), HttpResource("https://p/a.jpg")),
     )
 
     /** Reads a picture, as its location; a test makes it throw to take the network away. */
@@ -84,7 +86,7 @@ class AppViewModelTest {
     private val keptFolders = mutableListOf<String>()
     private var keepFolderAccess: (String) -> Unit = { keptFolders += it }
 
-    private val folder = SourceConfig.LocalFolder("dir", "Camera", "content://docs/tree/primary%3ADCIM")
+    private val folder = SourceConfig.LocalFolder(SourceId("dir"), "Camera", "content://docs/tree/primary%3ADCIM")
 
     /** The view model's puzzle files, read directly. */
     private val saved get() = PuzzleStore(File(tmp, "puzzles")).load(image.puzzleKey)
@@ -504,7 +506,10 @@ class AppViewModelTest {
         ]"""
         app.getSharedPreferences("sources", 0).edit().putString("sources", stored).apply()
         val store = PuzzleStore(File(tmp, "puzzles"))
-        val dropped = listOf(PuzzleKey("nc", "a.jpg"), PuzzleKey("list", "https://e/b.jpg"))
+        val dropped = listOf(
+            PuzzleKey(SourceId("nc"), ImageId("a.jpg")),
+            PuzzleKey(SourceId("list"), ImageId("https://e/b.jpg")),
+        )
         for (key in dropped + image.puzzleKey) store.save(key, SavedPuzzle.Solved)
 
         val vm = viewModel(app)
@@ -739,8 +744,12 @@ class AppViewModelTest {
             parentFile!!.mkdirs()
             writeText(AppConfigSerializer.encode(AppConfig(sources = listOf(source))))
         }
-        fun picture(id: String, revision: String) =
-            RemoteImage(id, id, HttpResource("https://p/thumb/$id", revision), HttpResource("https://p/$id", revision))
+        fun picture(id: String, revision: String) = RemoteImage(
+            id = ImageId(id),
+            name = id,
+            thumbnail = HttpResource("https://p/thumb/$id", revision),
+            full = HttpResource("https://p/$id", revision),
+        )
         var listing = listOf(picture("x", "r1"), picture("y", "r1"))
         openSource = {
             object : ImageSource {
@@ -764,7 +773,7 @@ class AppViewModelTest {
             advanceUntilIdle()
             vm.openRandomImage()
             advanceUntilIdle()
-            assertEquals(Screen.Puzzle(PuzzleKey(source.id, "y")), vm.screen)
+            assertEquals(Screen.Puzzle(PuzzleKey(source.id, ImageId("y"))), vm.screen)
         }
     }
 
@@ -774,8 +783,12 @@ class AppViewModelTest {
             parentFile!!.mkdirs()
             writeText(AppConfigSerializer.encode(AppConfig(sources = listOf(source))))
         }
-        fun picture(revision: String) =
-            RemoteImage("x", "x", HttpResource("https://p/thumb/x", revision), HttpResource("https://p/x", revision))
+        fun picture(revision: String) = RemoteImage(
+            id = ImageId("x"),
+            name = "x",
+            thumbnail = HttpResource("https://p/thumb/x", revision),
+            full = HttpResource("https://p/x", revision),
+        )
         var listing = listOf(picture("r1"))
         openSource = {
             object : ImageSource {
@@ -848,7 +861,7 @@ class AppViewModelTest {
 
     @Test
     fun `another image works on a puzzle restored before the gallery was listed`() = runTest {
-        val other = image.image.copy(id = "b", name = "b.jpg")
+        val other = image.image.copy(id = ImageId("b"), name = "b.jpg")
         storeSourceListing(other)
         val firstRun = CoroutineScope(Job())
         val handle = SavedStateHandle()
@@ -861,14 +874,14 @@ class AppViewModelTest {
         recreated.openRandomImage()
         advanceUntilIdle()
 
-        assertEquals(Screen.Puzzle(PuzzleKey(source.id, "b")), recreated.screen)
+        assertEquals(Screen.Puzzle(PuzzleKey(source.id, ImageId("b"))), recreated.screen)
         assertEquals(GalleryImage(source, other), recreated.puzzleImage)
     }
 
     @Test
     fun `a puzzle restored after its picture was dropped from the listings opens the gallery`() = runTest {
         storeSourceListing()
-        val gone = PuzzleKey(source.id, "gone.jpg")
+        val gone = PuzzleKey(source.id, ImageId("gone.jpg"))
         val firstRun = CoroutineScope(Job())
         val handle = SavedStateHandle()
         val vm = viewModel(storeScope = firstRun, savedState = handle)

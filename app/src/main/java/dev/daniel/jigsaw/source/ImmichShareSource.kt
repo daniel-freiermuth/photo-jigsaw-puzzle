@@ -43,7 +43,7 @@ class ImmichShareSource(
         }
         assets.map { asset ->
             RemoteImage(
-                id = asset.id,
+                id = ImageId(asset.id),
                 name = asset.name,
                 thumbnail = rendition(asset, "thumbnail"),
                 // "preview" is a server-rendered, EXIF-rotated JPEG (~1440px): ideal puzzle resolution.
@@ -126,7 +126,7 @@ class ImmichShareSource(
             }
             val base = parsed.baseWithPath(segments.subList(0, index))
             val param = if (segments[index] == "share") "key" else "slug"
-            return Share(base, param, segments[index + 1])
+            return Share(base, authParam = param, authValue = segments[index + 1])
         }
 
         /**

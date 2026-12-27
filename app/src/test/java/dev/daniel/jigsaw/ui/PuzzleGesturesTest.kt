@@ -23,8 +23,10 @@ import dev.daniel.jigsaw.puzzle.PieceImage
 import dev.daniel.jigsaw.puzzle.Pt
 import dev.daniel.jigsaw.puzzle.PuzzleBoard
 import dev.daniel.jigsaw.source.HttpResource
+import dev.daniel.jigsaw.source.ImageId
 import dev.daniel.jigsaw.source.RemoteImage
 import dev.daniel.jigsaw.source.SourceConfig
+import dev.daniel.jigsaw.source.SourceId
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -59,8 +61,8 @@ class PuzzleGesturesTest {
     )
     private val game = PuzzleGame(
         image = GalleryImage(
-            SourceConfig.ImmichShare("src", "Pictures", "https://p/share/k"),
-            RemoteImage("a.jpg", "a", HttpResource("https://p/thumb/a.jpg"), HttpResource("https://p/a.jpg")),
+            SourceConfig.ImmichShare(SourceId("src"), "Pictures", "https://p/share/k"),
+            RemoteImage(ImageId("a.jpg"), "a", HttpResource("https://p/thumb/a.jpg"), HttpResource("https://p/a.jpg")),
         ),
         seed = 0,
         pieces = PieceCount.DEFAULT,

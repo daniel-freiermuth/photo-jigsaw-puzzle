@@ -58,6 +58,7 @@ import dev.daniel.jigsaw.R
 import dev.daniel.jigsaw.puzzle.PieceCount
 import dev.daniel.jigsaw.puzzle.PuzzleSettings
 import dev.daniel.jigsaw.source.SourceConfig
+import dev.daniel.jigsaw.source.SourceId
 import dev.daniel.jigsaw.source.folderPath
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.UUID
@@ -67,7 +68,7 @@ import java.util.UUID
 fun SettingsScreen(
     sources: List<SourceConfig>,
     onAdd: (SourceConfig) -> AddSourceResult,
-    onRemove: (String) -> Unit,
+    onRemove: (SourceId) -> Unit,
     settings: PuzzleSettings,
     /** Called with the change to apply, e.g. `{ it.copy(snapToBoard = true) }`. */
     onSettingsChange: ((PuzzleSettings) -> PuzzleSettings) -> Unit,
@@ -98,7 +99,8 @@ fun SettingsScreen(
                     )
                 }
             }
-            items(sources, key = { it.id }) { source ->
+            // The plain string: list item keys must be Bundle-saveable, which a boxed SourceId isn't.
+            items(sources, key = { it.id.value }) { source ->
                 SourceRow(source, onRemove = { pendingDelete = source })
             }
             item {
@@ -436,17 +438,21 @@ private fun KindChips(selected: SourceKind, onSelect: (SourceKind) -> Unit, modi
 
 /** Null if no folder was picked yet. Unnamed sources are named after the server or the folder. */
 private fun newSourceConfig(kind: SourceKind, label: String, url: String, folder: String?): SourceConfig? {
-    val id = UUID.randomUUID().toString()
+    val id = SourceId(UUID.randomUUID().toString())
     return when (kind) {
         SourceKind.LocalFolder -> folder?.let {
             val path = folderPath(it)
             val name = label.trim().ifEmpty { path.substringAfterLast('/').substringAfterLast(':').ifEmpty { path } }
-            SourceConfig.LocalFolder(id, name, it)
+            SourceConfig.LocalFolder(id = id, label = name, uri = it)
         }
 
         SourceKind.Immich -> {
             val trimmed = url.trim()
-            SourceConfig.ImmichShare(id, label.trim().ifEmpty { trimmed.toHttpUrlOrNull()?.host ?: trimmed }, trimmed)
+            SourceConfig.ImmichShare(
+                id = id,
+                label = label.trim().ifEmpty { trimmed.toHttpUrlOrNull()?.host ?: trimmed },
+                url = trimmed,
+            )
         }
     }
 }
