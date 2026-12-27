@@ -42,6 +42,8 @@
     <string name="settings_snap_description">Pieces dropped near their spot lock in place. Makes puzzles much easier.</string>
     <string name="settings_rotate">Rotate pieces</string>
     <string name="settings_rotate_description">New puzzles start with pieces turned. Tap a piece to turn it.</string>
+    <string name="settings_seams">Highlight joined seams</string>
+    <string name="settings_seams_description">Draws a green line where pieces are joined.</string>
     <string name="settings_remove_title">Remove “%1$s”?</string>
     <string name="settings_remove">Remove</string>
     <string name="settings_language">Language</string>

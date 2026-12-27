@@ -41,6 +41,8 @@
     <string name="settings_snap_description">Teile, die nahe ihrem Platz abgelegt werden, rasten dort ein. Macht Puzzles deutlich leichter.</string>
     <string name="settings_rotate">Teile drehen</string>
     <string name="settings_rotate_description">Neue Puzzles beginnen mit gedrehten Teilen. Tippe ein Teil an, um es zu drehen.</string>
+    <string name="settings_seams">Verbundene Kanten hervorheben</string>
+    <string name="settings_seams_description">Zeichnet eine grüne Linie, wo Teile verbunden sind.</string>
     <string name="settings_remove_title">„%1$s“ entfernen?</string>
     <string name="settings_remove">Entfernen</string>
     <string name="settings_language">Sprache</string>

@@ -19,6 +19,14 @@ data class Edge(val points: List<Pt>) {
     val isStraight get() = points.size == 2
 }
 
+/** A piece's sides in the order [JigsawCut.outline] runs, each with the grid step to the neighbour across it. */
+enum class Side(val rowStep: Int, val colStep: Int) {
+    Top(-1, 0),
+    Right(0, 1),
+    Bottom(1, 0),
+    Left(0, -1),
+}
+
 /** Size of a puzzle's piece grid. */
 data class Grid(val rows: Int, val cols: Int)
 

@@ -57,6 +57,7 @@ their saved puzzles.
   puzzle is solved once it is one upright group. A puzzle counts as new until a piece sits on the board, so
   changing the setting turns (or straightens) its loose pieces in place, joined groups included; puzzles already
   under way keep the mode they started with.
+- Optional **Highlight joined seams** (Settings, off by default): a green line marks where pieces are joined.
 - **⋮ → Start over** (with confirmation) cuts and scatters the puzzle anew with the current settings.
 - Every image keeps its own puzzle: progress is saved after each move (and when leaving), so going back and
   reopening an image — even after the app was closed — resumes exactly where it was left, for any number of

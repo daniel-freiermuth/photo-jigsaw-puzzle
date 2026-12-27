@@ -154,6 +154,14 @@ private fun LazyListScope.puzzleSettingsItems(
             onCheckedChange = { rotate -> onChange { it.copy(rotatePieces = rotate) } },
         )
     }
+    item {
+        SwitchRow(
+            title = stringResource(R.string.settings_seams),
+            description = stringResource(R.string.settings_seams_description),
+            checked = settings.showSeams,
+            onCheckedChange = { show -> onChange { it.copy(showSeams = show) } },
+        )
+    }
 }
 
 @Composable

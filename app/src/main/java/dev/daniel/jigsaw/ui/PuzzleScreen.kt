@@ -41,10 +41,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -66,8 +68,10 @@ import dev.daniel.jigsaw.puzzle.CanvasSpec
 import dev.daniel.jigsaw.puzzle.CutPuzzle
 import dev.daniel.jigsaw.puzzle.PieceImage
 import dev.daniel.jigsaw.puzzle.PuzzleBoard
+import dev.daniel.jigsaw.puzzle.Side
 import dev.daniel.jigsaw.puzzle.boardLayout
 import dev.daniel.jigsaw.puzzle.groupMembers
+import dev.daniel.jigsaw.puzzle.isJoined
 import dev.daniel.jigsaw.puzzle.keepAllReachable
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
@@ -84,6 +88,10 @@ private const val LIFT_SHADOW_ALPHA = 0.35f
 private const val SNAP_GLOW_FILL_ALPHA = 0.45f
 private const val SNAP_GLOW_MILLIS = 450
 
+/** Fixed rather than from the theme, whose colours follow the wallpaper: the seams are meant to be green. */
+private val SeamColor = Color(0xFF43A047)
+private val SeamWidth = 2.dp
+
 /** How far a dragged group's shadow falls, down and to the right. */
 private val LiftShadowOffset = 4.dp
 
@@ -97,6 +105,7 @@ fun PuzzleScreen(
     onStartOver: () -> Unit,
     onMoveEnd: () -> Unit,
     snapToBoard: Boolean,
+    showSeams: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val content = (state as? Load.Ready)?.value
@@ -123,7 +132,7 @@ fun PuzzleScreen(
                     )
 
                     is PuzzleContent.Playing -> {
-                        PuzzleBoardView(value.game, snapToBoard, onMoveEnd)
+                        PuzzleBoardView(value.game, snapToBoard, showSeams, onMoveEnd)
                         if (value.game.solved) {
                             SolvedCard(onBack, onAnotherImage, Modifier.align(Alignment.BottomCenter))
                         }
@@ -209,6 +218,8 @@ private class PuzzleColors(
     val pieceOutline: ColorFilter,
     val liftShadow: ColorFilter,
     val snapGlow: ColorFilter,
+    /** For the seams between joined pieces; null leaves them unmarked. */
+    val seam: Color?,
 )
 
 /** Pieces that just snapped, glowing with [strength] (1 → 0 as it fades). */
@@ -248,6 +259,7 @@ private val BoardLayout.originOffset get() = Offset(origin.x, origin.y)
 private fun PuzzleBoardView(
     game: PuzzleGame,
     snapToBoard: Boolean,
+    showSeams: Boolean,
     onMoveEnd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -277,6 +289,7 @@ private fun PuzzleBoardView(
         pieceOutline = ColorFilter.tint(onSurface.copy(alpha = PIECE_OUTLINE_ALPHA)),
         liftShadow = ColorFilter.tint(Color.Black.copy(alpha = LIFT_SHADOW_ALPHA)),
         snapGlow = ColorFilter.tint(MaterialTheme.colorScheme.primary),
+        seam = SeamColor.takeIf { showSeams },
     )
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -456,8 +469,8 @@ private fun DrawScope.drawPuzzle(game: PuzzleGame, layout: BoardLayout, colors: 
     for (i in board.drawOrder) if (i in lifted) drawPiece(cut, layout, i, colors, glow)
 }
 
-/** Draws piece [i] with its outline, washed in the accent colour while it [glow]s from a snap. */
-private fun DrawScope.drawPiece(cut: CutPuzzle, layout: BoardLayout, i: Int, colors: PuzzleColors, glow: SnapGlow) =
+/** Draws piece [i] with its outline and seams, washed in the accent colour while it [glow]s from a snap. */
+private fun DrawScope.drawPiece(cut: CutPuzzle, layout: BoardLayout, i: Int, colors: PuzzleColors, glow: SnapGlow) {
     placePiece(cut, layout, i) { piece, offset, size ->
         drawImage(piece.image, dstOffset = offset, dstSize = size)
         drawImage(piece.outline, dstOffset = offset, dstSize = size, colorFilter = colors.pieceOutline)
@@ -476,6 +489,25 @@ private fun DrawScope.drawPiece(cut: CutPuzzle, layout: BoardLayout, i: Int, col
                 alpha = glow.strength,
                 colorFilter = colors.snapGlow,
             )
+        }
+    }
+    colors.seam?.let { drawSeams(cut, layout, i, it) }
+}
+
+/**
+ * Draws a line along every side of piece [i] that is joined to its neighbour. Both pieces of a pair draw their
+ * common seam, so whichever is on top leaves it whole, and other groups lying over them still cover it.
+ */
+private fun DrawScope.drawSeams(cut: CutPuzzle, layout: BoardLayout, i: Int, color: Color) =
+    placePiece(cut, layout, i) { piece, offset, _ ->
+        withTransform({
+            translate(offset.x.toFloat(), offset.y.toFloat())
+            scale(layout.scale, layout.scale, pivot = Offset.Zero)
+        }) {
+            val stroke = Stroke(width = SeamWidth.toPx() / layout.scale, cap = StrokeCap.Round)
+            for (side in Side.entries) {
+                if (cut.board.isJoined(i, side)) drawPath(piece.edges[side.ordinal], color, style = stroke)
+            }
         }
     }
 
