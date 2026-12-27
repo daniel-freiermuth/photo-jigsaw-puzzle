@@ -6,6 +6,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -14,9 +20,9 @@ import okhttp3.OkHttpClient
  * Lists images in an Immich shared link (album or individual-assets share).
  *
  * Uses `GET /api/shared-links/me`; for album shares the assets come from `GET /api/albums/{id}` on
- * older servers, or the timeline API (`/api/timeline/buckets` + `/api/timeline/bucket`) on servers
- * whose album response no longer embeds assets. Every request carries the share `key` (or
- * custom-URL `slug`) query parameter instead of a user session.
+ * Immich 2 and older, or `POST /api/search/metadata` on servers whose album response no longer embeds
+ * assets. Immich 3.0 and 3.1 can't answer that search, so there the timeline API lists the album. Every
+ * request carries the share `key` (or custom-URL `slug`) query parameter instead of a user session.
  */
 class ImmichShareSource(
     shareUrl: String,
@@ -54,6 +60,27 @@ class ImmichShareSource(
 
     private fun albumAssets(albumId: String): List<ImmichAsset> {
         WireJson.decodeFromString<Album>(get(api("albums/$albumId"))).assets?.let { return parseAssets(it) }
+        return try {
+            searchAlbum(albumId)
+        } catch (e: HttpStatusException) {
+            if (e.code !in SEARCH_UNSUPPORTED) throw e
+            albumTimeline(albumId)
+        }
+    }
+
+    private fun searchAlbum(albumId: String): List<ImmichAsset> = buildList {
+        val url = api("search/metadata")
+        var cursor: String? = null
+        do {
+            val answer = Http.postJson(url, albumQuery(albumId, cursor), client)
+            val page = WireJson.decodeFromString<SearchResult>(answer).assets
+            addAll(parseAssets(page.items))
+            cursor = page.nextCursor
+        } while (cursor != null)
+    }
+
+    /** The timeline API is internal to Immich: only for the released 3.0 and 3.1 servers, which won't change. */
+    private fun albumTimeline(albumId: String): List<ImmichAsset> {
         val buckets = api("timeline/buckets").withQuery("albumId", albumId)
         return WireJson.decodeFromString<List<TimeBucketKey>>(get(buckets)).flatMap { key ->
             val bucket = api("timeline/bucket").withQuery("albumId", albumId).withQuery("timeBucket", key.timeBucket)
@@ -92,6 +119,13 @@ class ImmichShareSource(
     /** `GET /api/albums/{id}`; newer servers no longer embed [assets]. */
     @Serializable
     private class Album(val assets: List<Asset>? = null)
+
+    /** `POST /api/search/metadata`, one page; [Page.nextCursor] is null on the last. */
+    @Serializable
+    private class SearchResult(val assets: Page) {
+        @Serializable
+        class Page(val items: List<Asset>, val nextCursor: String? = null)
+    }
 
     /** One entry of `GET /api/timeline/buckets`. */
     @Serializable
@@ -145,6 +179,26 @@ class ImmichShareSource(
             .apply { segments.filter { it.isNotEmpty() }.forEach { addPathSegment(it) } }
             .addPathSegment("")
             .build()
+
+        /** The most `POST /api/search/metadata` returns at once. */
+        private const val SEARCH_PAGE_SIZE = 1000
+
+        /**
+         * How servers without the `filter` search answer a share: Immich 3.0.0 and 3.0.1 forbid shares to
+         * search (403), 3.0.2 to 3.1 ignore `filter` and then miss the album restriction (400).
+         */
+        private val SEARCH_UNSUPPORTED = setOf(400, 403)
+
+        /** Search body for the album's pictures. Without `trashedAt` the server includes trashed ones. */
+        internal fun albumQuery(albumId: String, cursor: String?): String = buildJsonObject {
+            putJsonObject("filter") {
+                putJsonObject("albumIds") { putJsonArray("any") { add(albumId) } }
+                putJsonObject("type") { put("eq", "IMAGE") }
+                putJsonObject("trashedAt") { put("eq", JsonNull) }
+            }
+            put("size", SEARCH_PAGE_SIZE)
+            if (cursor != null) put("cursor", cursor)
+        }.toString()
 
         /** Every image asset; videos and other types are skipped. */
         internal fun parseAssets(assets: List<Asset>): List<ImmichAsset> =
