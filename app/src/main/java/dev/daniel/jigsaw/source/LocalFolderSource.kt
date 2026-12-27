@@ -111,7 +111,7 @@ class ResolverDocumentTree(private val resolver: ContentResolver, treeUri: Strin
         val cursor = queryFolder(documentId, isRoot = documentId == rootId, rootReadable = {
             resolver.treeRootReadable(tree)
         }) { resolver.query(children, COLUMNS, null, null, null) }
-        return cursor.use(::documents)
+        return documents(cursor)
     }
 
     override fun uri(documentId: String): String =
@@ -121,10 +121,22 @@ class ResolverDocumentTree(private val resolver: ContentResolver, treeUri: Strin
         private const val TAG = "ResolverDocumentTree"
 
         /**
-         * The documents in a children [cursor] queried with [COLUMNS]. Providers are third-party code: a row without
-         * a document id can't be addressed, so it is skipped rather than failing the whole folder.
+         * The documents in a children [cursor] queried with [COLUMNS], which is closed. Moving the cursor can call the
+         * provider again; whatever it throws then means [FolderUnavailableException], never a missing folder, because
+         * the provider already found the folder.
          */
-        fun documents(cursor: Cursor): List<Document> = buildList {
+        @Suppress("TooGenericExceptionCaught") // Whatever a provider throws, callers only handle IOException.
+        fun documents(cursor: Cursor): List<Document> = try {
+            cursor.use(::rows)
+        } catch (e: RuntimeException) {
+            throw FolderUnavailableException(e)
+        }
+
+        /**
+         * Providers are third-party code: a row without a document id can't be addressed, so it is skipped rather than
+         * failing the whole folder.
+         */
+        private fun rows(cursor: Cursor): List<Document> = buildList {
             while (cursor.moveToNext()) {
                 val id = cursor.getString(ID)
                 if (id == null) {
@@ -164,8 +176,10 @@ class ResolverDocumentTree(private val resolver: ContentResolver, treeUri: Strin
  * The children cursor [query] gives for the folder [documentId]. A subfolder that is gone shows up as no cursor, or
  * on ExternalStorageProvider as an IllegalArgumentException from its isChildDocument check, the same way a missing
  * tree does, so [rootReadable] tells the missing subfolder ([FileNotFoundException]) apart from the missing tree
- * ([FolderUnavailableException]). A lost grant (SecurityException) means the folder is unavailable.
+ * ([FolderUnavailableException]). A lost grant (SecurityException) means the folder is unavailable, and so does any
+ * other exception: providers are third-party code, and binder re-throws what they throw in this process.
  */
+@Suppress("TooGenericExceptionCaught") // Whatever a provider throws, callers only handle IOException.
 internal fun <T : Any> queryFolder(
     documentId: String,
     isRoot: Boolean,
@@ -173,10 +187,10 @@ internal fun <T : Any> queryFolder(
     query: () -> T?,
 ): T = try {
     query()
-} catch (e: SecurityException) {
-    throw FolderUnavailableException(e)
 } catch (e: IllegalArgumentException) {
     if (!isRoot && rootReadable()) throw FileNotFoundException(documentId).apply { initCause(e) }
+    throw FolderUnavailableException(e)
+} catch (e: RuntimeException) {
     throw FolderUnavailableException(e)
 }
     // DocumentsProvider.query returns no cursor when queryChildDocuments can't find the folder.
@@ -195,8 +209,10 @@ internal fun readDocument(resolver: ContentResolver, uri: String): ByteArray =
  * The bytes [open] gives for [uri]. On a tree URI, ExternalStorageProvider reports a document it can't resolve
  * with an IllegalArgumentException (its isChildDocument check fails), whether the document, the picked folder or
  * the storage holding it is gone, so [folderReadable] tells the missing file apart from the missing folder.
- * A lost grant (SecurityException) means the folder is unavailable.
+ * A lost grant (SecurityException) means the folder is unavailable. Any other exception a provider throws is a
+ * failed read of this one file if the folder is still readable.
  */
+@Suppress("TooGenericExceptionCaught") // Whatever a provider throws, callers only handle IOException.
 internal fun readDocument(uri: String, folderReadable: () -> Boolean, open: () -> InputStream?): ByteArray = try {
     open()?.use { it.readBytes() }
 } catch (e: SecurityException) {
@@ -204,19 +220,21 @@ internal fun readDocument(uri: String, folderReadable: () -> Boolean, open: () -
 } catch (e: IllegalArgumentException) {
     if (!folderReadable()) throw FolderUnavailableException(e)
     throw FileNotFoundException(uri).apply { initCause(e) }
+} catch (e: RuntimeException) {
+    if (!folderReadable()) throw FolderUnavailableException(e)
+    throw IOException("The file can't be read", e)
 } ?: throw FileNotFoundException(uri)
 
 /**
  * Whether the root of the tree [uri] (a tree URI or a document URI under one) belongs to still resolves. A
  * provider returns no cursor for a root document that is gone (DocumentsProvider.query swallows queryDocument's
- * FileNotFoundException).
+ * FileNotFoundException); one that throws anything can't be read either.
  */
+@Suppress("TooGenericExceptionCaught") // Whatever a provider throws, callers only handle IOException.
 internal fun ContentResolver.treeRootReadable(uri: Uri): Boolean = try {
     val root = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
     query(root, arrayOf(COLUMN_DOCUMENT_ID), null, null, null)?.use { it.moveToFirst() } == true
-} catch (_: SecurityException) {
-    false
-} catch (_: IllegalArgumentException) {
+} catch (_: RuntimeException) {
     false
 }
 
