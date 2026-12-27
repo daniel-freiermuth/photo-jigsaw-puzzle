@@ -5,9 +5,13 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import okhttp3.Cache
 import okhttp3.CacheControl
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -183,6 +187,24 @@ object Http {
         String(getBytes(resource, client), Charsets.UTF_8)
 
     /**
+     * Blocking POST of [json], for listings that are queried by request body; otherwise like [getText]
+     * (a POST is never cached). Only for read-only endpoints, because it may be sent twice: OkHttp follows
+     * a 301/302 (a proxy sending http:// to https://) with a GET, so the POST is repeated where that led.
+     */
+    fun postJson(url: String, json: String, client: OkHttpClient = this.client): String {
+        val body = json.toRequestBody("application/json".toMediaType())
+        fun post(to: HttpUrl) = client.newCall(Request.Builder().url(to).post(body).build()).execute()
+        val first = post(url.toHttpUrl())
+        val response = if (first.request.method == "POST") {
+            first
+        } else {
+            first.close()
+            post(first.request.url)
+        }
+        return String(response.bytesOrThrow(url), Charsets.UTF_8)
+    }
+
+    /**
      * Like [getBytes], for pictures: when the server can't be reached, a cached copy is used even if
      * it is out of date, so started puzzles and seen thumbnails keep working offline.
      */
@@ -205,10 +227,12 @@ object Http {
 
     /** Blocking call returning the body bytes; throws [HttpStatusException] on non-2xx, naming [url]. */
     private fun execute(client: OkHttpClient, request: Request, url: String): ByteArray =
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw HttpStatusException(response.code, url)
-            response.body.bytes()
-        }
+        client.newCall(request).execute().bytesOrThrow(url)
+
+    private fun Response.bytesOrThrow(url: String): ByteArray = use {
+        if (!isSuccessful) throw HttpStatusException(code, url)
+        body.bytes()
+    }
 
     /** Request tag: the response is pinned in the cache (see [HttpResource.revision]). */
     private object Revisioned
