@@ -16,19 +16,24 @@ class ImageListStoreTest {
     lateinit var tmp: File
 
     private val listings = mapOf(
-        "im" to listOf(
+        SourceId("im") to listOf(
             RemoteImage(
-                id = "a1",
+                id = ImageId("a1"),
                 name = "a b.jpg",
                 thumbnail = HttpResource("https://p/api/assets/a1/thumbnail?key=k&size=thumbnail", revision = "h1"),
                 full = HttpResource("https://p/api/assets/a1/thumbnail", "h1"),
                 takenAt = 1_714_564_800_000,
             ),
         ),
-        "folder" to listOf(
-            RemoteImage("d", "d.png", DocumentResource("content://p/d", "5:9"), DocumentResource("content://p/d")),
+        SourceId("folder") to listOf(
+            RemoteImage(
+                id = ImageId("d"),
+                name = "d.png",
+                thumbnail = DocumentResource("content://p/d", "5:9"),
+                full = DocumentResource("content://p/d"),
+            ),
         ),
-        "empty" to emptyList(),
+        SourceId("empty") to emptyList(),
     )
 
     @Test
@@ -68,7 +73,7 @@ class ImageListStoreTest {
     fun `listings of the previous format are dropped, to be listed anew`() {
         val v1 = """{"version":1,"sources":{"u":[{"id":"u","name":"u",""" +
             """"thumbnail":{"url":"https://e/u.png","headers":{}},"full":{"url":"https://e/u.png","headers":{}}}]}}"""
-        assertEquals(emptyMap<String, List<RemoteImage>>(), ImageListStore.decode(v1))
+        assertEquals(emptyMap<SourceId, List<RemoteImage>>(), ImageListStore.decode(v1))
     }
 
     @Test
@@ -82,8 +87,8 @@ class ImageListStoreTest {
             image("fullUrl", good, """{"type":"http","url":"not a url"}""") +
             """]}}"""
         val decoded = ImageListStore.decode(json)
-        assertEquals(listOf("ok"), decoded.getValue("s").map { it.id })
-        decoded.getValue("s").forEach {
+        assertEquals(listOf("ok"), decoded.getValue(SourceId("s")).map { it.id.value })
+        decoded.getValue(SourceId("s")).forEach {
             Http.request(it.thumbnail as HttpResource)
             Http.request(it.full as HttpResource)
         }
@@ -105,7 +110,7 @@ class ImageListStoreTest {
         } finally {
             System.setErr(stderr)
         }
-        assertEquals(emptyList<RemoteImage>(), decoded.getValue("s"))
+        assertEquals(emptyList<RemoteImage>(), decoded.getValue(SourceId("s")))
         val log = logged.toString(Charsets.UTF_8.name())
         assertFalse("SHAREKEY" in log, log)
     }
@@ -118,7 +123,7 @@ class ImageListStoreTest {
         val json = """{"version":2,"sources":{"s":[""" +
             image("ok", "content://p/ok") + "," + image("file", "file:x.jpg") + "," +
             image("bare", "file:") + "," + image("path", "file:///data/x.jpg") + """]}}"""
-        assertEquals(listOf("ok"), ImageListStore.decode(json).getValue("s").map { it.id })
+        assertEquals(listOf("ok"), ImageListStore.decode(json).getValue(SourceId("s")).map { it.id.value })
     }
 
     @Test
@@ -130,16 +135,16 @@ class ImageListStoreTest {
             image("a", "first") + "," + image("b", "b") + "," + image("a", "second") +
             """],"t":[""" + image("a", "other") + """]}}"""
         val decoded = ImageListStore.decode(json)
-        assertEquals(listOf("a" to "first", "b" to "b"), decoded.getValue("s").map { it.id to it.name })
-        assertEquals(listOf("a"), decoded.getValue("t").map { it.id })
+        assertEquals(listOf("a" to "first", "b" to "b"), decoded.getValue(SourceId("s")).map { it.id.value to it.name })
+        assertEquals(listOf("a"), decoded.getValue(SourceId("t")).map { it.id.value })
     }
 
     @Test
     fun `a missing or corrupt file means no saved listings`() = runTest {
         val file = File(tmp, "listings.json")
         val store = ImageListStore(file, StandardTestDispatcher(testScheduler))
-        assertEquals(emptyMap<String, List<RemoteImage>>(), store.load())
+        assertEquals(emptyMap<SourceId, List<RemoteImage>>(), store.load())
         file.writeText("{not json")
-        assertEquals(emptyMap<String, List<RemoteImage>>(), store.load())
+        assertEquals(emptyMap<SourceId, List<RemoteImage>>(), store.load())
     }
 }

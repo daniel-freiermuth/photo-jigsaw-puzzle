@@ -1,9 +1,11 @@
 package dev.daniel.jigsaw.ui
 
 import dev.daniel.jigsaw.source.HttpResource
+import dev.daniel.jigsaw.source.ImageId
 import dev.daniel.jigsaw.source.ImageListStore
 import dev.daniel.jigsaw.source.RemoteImage
 import dev.daniel.jigsaw.source.SourceConfig
+import dev.daniel.jigsaw.source.SourceId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -27,9 +29,10 @@ class GalleryFeedTest {
     @TempDir
     lateinit var tmp: File
 
-    private val source = SourceConfig.ImmichShare("im", "Immich", "https://p/share/k")
+    private val source = SourceConfig.ImmichShare(SourceId("im"), "Immich", "https://p/share/k")
 
-    private fun remote(id: String) = RemoteImage(id, id, HttpResource("https://p/$id"), HttpResource("https://p/$id"))
+    private fun remote(id: String) =
+        RemoteImage(ImageId(id), id, HttpResource("https://p/$id"), HttpResource("https://p/$id"))
 
     private fun TestScope.store() = ImageListStore(
         File(tmp, "listings.json"),
@@ -111,10 +114,10 @@ class GalleryFeedTest {
 
     @Test
     fun `a source added while a listing is still running is listed as soon as the gallery is visible`() = runTest {
-        val added = SourceConfig.ImmichShare("im2", "Immich 2", "https://p/share/k2")
+        val added = SourceConfig.ImmichShare(SourceId("im2"), "Immich 2", "https://p/share/k2")
         var sources = listOf(source)
         val slowAnswer = CompletableDeferred<List<RemoteImage>>()
-        val listed = mutableListOf<String>()
+        val listed = mutableListOf<SourceId>()
         val feed = GalleryFeed(
             scope = backgroundScope,
             sources = { sources },
@@ -140,20 +143,20 @@ class GalleryFeedTest {
         assertEquals(true, added.id in listed)
         assertEquals(
             setOf("old", "new"),
-            (feed.state as Load.Ready).value.images.map { it.image.id }.toSet(),
+            (feed.state as Load.Ready).value.images.map { it.image.id.value }.toSet(),
         )
         back.cancel()
     }
 
     @Test
     fun `a source added while a listing is blocked in a source is listed without waiting for it`() = runTest {
-        val added = SourceConfig.ImmichShare("im2", "Immich 2", "https://p/share/k2")
+        val added = SourceConfig.ImmichShare(SourceId("im2"), "Immich 2", "https://p/share/k2")
         var sources = listOf(source)
         // Like OkHttp's execute() on the I/O thread: blocks a thread and ignores coroutine cancellation.
         val io = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
         val slowServerAsked = CountDownLatch(1)
         val slowServer = CountDownLatch(1)
-        val listed = mutableListOf<String>()
+        val listed = mutableListOf<SourceId>()
         val feed = GalleryFeed(
             scope = backgroundScope,
             sources = { sources },
@@ -198,17 +201,17 @@ class GalleryFeedTest {
 
         val visible = launch { feed.keepFresh() }
         runCurrent()
-        assertEquals(listOf("saved"), (feed.state as Load.Ready).value.images.map { it.image.id })
+        assertEquals(listOf("saved"), (feed.state as Load.Ready).value.images.map { it.image.id.value })
 
         answer.complete(listOf(remote("fresh")))
         runCurrent()
-        assertEquals(listOf("fresh"), (feed.state as Load.Ready).value.images.map { it.image.id })
+        assertEquals(listOf("fresh"), (feed.state as Load.Ready).value.images.map { it.image.id.value })
         visible.cancel()
     }
 
     @Test
     fun `a removed source that failed to list is no longer reported as failing`() = runTest {
-        val broken = SourceConfig.ImmichShare("bad", "Broken", "https://p/share/bad")
+        val broken = SourceConfig.ImmichShare(SourceId("bad"), "Broken", "https://p/share/bad")
         var sources = listOf(source, broken)
         val feed = GalleryFeed(
             scope = backgroundScope,

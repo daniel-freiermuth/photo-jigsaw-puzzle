@@ -8,6 +8,7 @@ import dev.daniel.jigsaw.puzzle.PuzzleKey
 import dev.daniel.jigsaw.source.ImageListStore
 import dev.daniel.jigsaw.source.RemoteImage
 import dev.daniel.jigsaw.source.SourceConfig
+import dev.daniel.jigsaw.source.SourceId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
@@ -25,13 +26,13 @@ fun List<GalleryImage>.newestFirst(): List<GalleryImage> =
     sortedWith(compareByDescending(nullsFirst()) { it.image.takenAt })
 
 /** A source (by [sourceId]) that couldn't be listed, and why. */
-data class SourceFailure(val sourceId: String, val label: String, val reason: UiText)
+data class SourceFailure(val sourceId: SourceId, val label: String, val reason: UiText)
 
 /** Images from every source (fresh or last known), plus a failure for each source that didn't answer. */
 data class GalleryContent(val images: List<GalleryImage>, val failures: List<SourceFailure>)
 
 /** The listings to keep per source id, and the gallery they make up. */
-data class MergedListings(val listings: Map<String, List<RemoteImage>>, val content: GalleryContent)
+data class MergedListings(val listings: Map<SourceId, List<RemoteImage>>, val content: GalleryContent)
 
 /**
  * Combines one listing attempt per source ([results], parallel to [sources]; null = not attempted)
@@ -43,14 +44,16 @@ data class MergedListings(val listings: Map<String, List<RemoteImage>>, val cont
 fun mergeListings(
     sources: List<SourceConfig>,
     results: List<Result<List<RemoteImage>>?>,
-    previous: Map<String, List<RemoteImage>>,
+    previous: Map<SourceId, List<RemoteImage>>,
 ): MergedListings {
     val listings = sources.zip(results).associate { (source, result) ->
         source.id to (result?.getOrNull()?.distinctBy { it.id } ?: previous[source.id].orEmpty())
     }
     val images = sources.flatMap { source -> listings.getValue(source.id).map { GalleryImage(source, it) } }
     val failures = sources.zip(results).mapNotNull { (source, result) ->
-        result?.exceptionOrNull()?.let { SourceFailure(source.id, source.label, it.toUiText()) }
+        result?.exceptionOrNull()?.let {
+            SourceFailure(sourceId = source.id, label = source.label, reason = it.toUiText())
+        }
     }
     return MergedListings(listings, GalleryContent(images.newestFirst(), failures))
 }
@@ -87,7 +90,7 @@ class GalleryFeed(
     private var job: Job? = null
 
     /** The images shown, per source id: the latest listing that succeeded (or the saved one). */
-    private var listings: Map<String, List<RemoteImage>> = emptyMap()
+    private var listings: Map<SourceId, List<RemoteImage>> = emptyMap()
 
     /** [clock] time the shown list was fetched; null when a refresh is due right away. */
     private var refreshedAt: Long? = null
@@ -130,7 +133,7 @@ class GalleryFeed(
      * Drops a removed source's images and failure now; any listing in flight is abandoned, as it would
      * bring them back.
      */
-    fun forgetSource(id: String) {
+    fun forgetSource(id: SourceId) {
         if (job?.isActive == true) invalidate()
         listings = listings - id
         (state as? Load.Ready)?.value?.let { content ->

@@ -35,6 +35,7 @@ import dev.daniel.jigsaw.source.ImageResource
 import dev.daniel.jigsaw.source.ImageSource
 import dev.daniel.jigsaw.source.RemoteImage
 import dev.daniel.jigsaw.source.SourceConfig
+import dev.daniel.jigsaw.source.SourceId
 import dev.daniel.jigsaw.source.read
 import dev.daniel.jigsaw.source.toImageSource
 import kotlinx.coroutines.CoroutineDispatcher
@@ -90,7 +91,7 @@ sealed interface AddSourceResult {
 /** An image plus the source it came from; ids are only unique within one source. */
 data class GalleryImage(val source: SourceConfig, val image: RemoteImage) {
     /** Plain-string id, for list item keys (which must be Bundle-saveable) and [seed]. */
-    val key get() = "${source.id}/${image.id}"
+    val key get() = "${source.id.value}/${image.id.value}"
 
     val puzzleKey get() = PuzzleKey(sourceId = source.id, imageId = image.id)
 
@@ -320,7 +321,7 @@ class AppViewModel @JvmOverloads constructor(
         AddSourceResult.FolderAccessDenied
     }
 
-    fun removeSource(id: String) {
+    fun removeSource(id: SourceId) {
         val removed = sources.find { it.id == id } ?: return
         sources = sources - removed
         persist { stored -> stored.copy(sources = stored.sources.filterNot { it.id == id }) }

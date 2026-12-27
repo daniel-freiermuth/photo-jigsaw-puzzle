@@ -69,7 +69,7 @@ class LocalFolderSourceTest {
             assertEquals(listOf("root", "root/sub", "root/sub/deep"), tree.listed)
 
             val b = images[1]
-            assertEquals("root/b.JPG", b.id)
+            assertEquals(ImageId("root/b.JPG"), b.id)
             assertEquals(300L, b.takenAt)
             assertEquals(DocumentResource("content://t/root/b.JPG", "300:7"), b.full)
             assertEquals(b.full, b.thumbnail)

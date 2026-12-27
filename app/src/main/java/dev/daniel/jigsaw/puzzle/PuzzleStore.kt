@@ -2,6 +2,8 @@ package dev.daniel.jigsaw.puzzle
 
 import android.util.Log
 import dev.daniel.jigsaw.WireJson
+import dev.daniel.jigsaw.source.ImageId
+import dev.daniel.jigsaw.source.SourceId
 import dev.daniel.jigsaw.writeTextAtomically
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -53,7 +55,7 @@ sealed interface SavedPuzzle {
 
 /** Identifies one image's puzzle: image ids are only unique within their source. */
 @Serializable
-data class PuzzleKey(val sourceId: String, val imageId: String)
+data class PuzzleKey(val sourceId: SourceId, val imageId: ImageId)
 
 /**
  * Persists puzzle progress as one small JSON file per image under [root], grouped by source so that
@@ -92,18 +94,20 @@ class PuzzleStore(private val root: File) {
         fileFor(key).delete()
     }
 
-    fun clearSource(sourceId: String) {
-        File(root, hash(sourceId)).deleteRecursively()
+    fun clearSource(sourceId: SourceId) {
+        directoryFor(sourceId).deleteRecursively()
     }
 
     /** Drops the puzzles of every source not in [sourceIds], e.g. of sources whose type an update removed. */
-    fun keepOnlySources(sourceIds: Collection<String>) {
-        val kept = sourceIds.mapTo(HashSet(), ::hash)
+    fun keepOnlySources(sourceIds: Collection<SourceId>) {
+        val kept = sourceIds.mapTo(HashSet()) { directoryFor(it).name }
         root.listFiles()?.filter { it.isDirectory && it.name !in kept }?.forEach { it.deleteRecursively() }
     }
 
     // Hashed names: ids are arbitrary strings (paths, URLs) and must not escape the directory.
-    private fun fileFor(key: PuzzleKey) = File(File(root, hash(key.sourceId)), hash(key.imageId) + ".json")
+    private fun directoryFor(sourceId: SourceId) = File(root, hash(sourceId.value))
+
+    private fun fileFor(key: PuzzleKey) = File(directoryFor(key.sourceId), hash(key.imageId.value) + ".json")
 
     private fun hash(id: String): String = MessageDigest.getInstance("SHA-256")
         .digest(id.toByteArray())

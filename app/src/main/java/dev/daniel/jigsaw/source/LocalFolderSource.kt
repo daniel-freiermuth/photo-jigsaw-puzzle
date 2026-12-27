@@ -58,9 +58,10 @@ class LocalFolderSource(
 
     private fun image(document: Document): RemoteImage {
         // A file changed in place keeps its URI; its modification time and size tell the versions apart.
-        val resource = DocumentResource(tree.uri(document.id), "${document.lastModified}:${document.size}")
+        val resource =
+            DocumentResource(uri = tree.uri(document.id), revision = "${document.lastModified}:${document.size}")
         return RemoteImage(
-            id = document.id,
+            id = ImageId(document.id),
             name = document.name,
             thumbnail = resource,
             full = resource,

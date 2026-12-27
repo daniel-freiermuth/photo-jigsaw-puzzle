@@ -52,9 +52,9 @@ object StoredSources {
                 null
             }
         }
-        val ids = HashSet<String>()
+        val ids = HashSet<SourceId>()
         return sources.filter { source ->
-            ids.add(source.id).also { if (!it) Log.w(TAG, "Dropping stored source repeating id ${source.id}") }
+            ids.add(source.id).also { if (!it) Log.w(TAG, "Dropping stored source repeating id ${source.id.value}") }
         }
     }
 

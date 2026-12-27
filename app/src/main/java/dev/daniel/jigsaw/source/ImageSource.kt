@@ -55,13 +55,26 @@ fun ImageResource.read(resolver: ContentResolver): ByteArray = when (this) {
 }
 
 /**
+ * Identifies a [SourceConfig]. Stored as the bare string. For text (keys, hashes, logs) use [value]:
+ * interpolating the id itself gives `SourceId(value=…)`.
+ */
+@Serializable
+@JvmInline
+value class SourceId(val value: String)
+
+/** Identifies a [RemoteImage] within its source only. Stored and turned into text like [SourceId]. */
+@Serializable
+@JvmInline
+value class ImageId(val value: String)
+
+/**
  * One picture available from a source. [thumbnail] is used by the gallery, [full] by the puzzle.
  * [takenAt] (epoch milliseconds; capture time where the source knows it, otherwise modification
  * time) orders the gallery newest first; null sorts last. Serializable for [ImageListStore].
  */
 @Serializable
 data class RemoteImage(
-    val id: String,
+    val id: ImageId,
     val name: String,
     val thumbnail: ImageResource,
     val full: ImageResource,
@@ -79,14 +92,14 @@ interface ImageSource {
  */
 @Serializable
 sealed interface SourceConfig {
-    val id: String
+    val id: SourceId
     val label: String
 
     /** Immich shared link, e.g. `https://photos.example.com/share/<key>` or `/s/<slug>`. */
     @Serializable
     @SerialName("immich")
     data class ImmichShare(
-        override val id: String,
+        override val id: SourceId,
         override val label: String,
         val url: String,
     ) : SourceConfig
@@ -95,7 +108,7 @@ sealed interface SourceConfig {
     @Serializable
     @SerialName("folder")
     data class LocalFolder(
-        override val id: String,
+        override val id: SourceId,
         override val label: String,
         val uri: String,
     ) : SourceConfig
