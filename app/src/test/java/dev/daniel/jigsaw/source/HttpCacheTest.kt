@@ -1,7 +1,9 @@
 package dev.daniel.jigsaw.source
 
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -58,6 +60,33 @@ class HttpCacheTest {
         val list = HttpResource(server.url("/list.txt").toString())
         assertEquals("old", String(Http.getBytes(list, client)))
         assertEquals("new", String(Http.getBytes(list, client)))
+    }
+
+    @Test
+    fun `a posted listing always asks the server even when a cached copy is allowed`() {
+        server.enqueue(MockResponse.Builder().body("old").setHeader("Cache-Control", "max-age=3600").build())
+        server.enqueue(MockResponse.Builder().body("new").setHeader("Cache-Control", "max-age=3600").build())
+        val url = server.url("/search").toString()
+        assertEquals("old", Http.postJson(url, "{}", client))
+        assertEquals("new", Http.postJson(url, "{}", client))
+    }
+
+    @Test
+    fun `a post redirected by a proxy still reaches the target as a post with its body`() {
+        val target = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = when (request.method) {
+                    "POST" -> MockResponse.Builder().body("got ${request.body?.utf8()}").build()
+                    else -> MockResponse.Builder().code(404).build()
+                }
+            }
+            start()
+        }
+        target.use {
+            val location = target.url("/search?key=k").toString()
+            server.enqueue(MockResponse.Builder().code(301).setHeader("Location", location).build())
+            assertEquals("got {\"a\":1}", Http.postJson(server.url("/search?key=k").toString(), "{\"a\":1}", client))
+        }
     }
 
     @Test
