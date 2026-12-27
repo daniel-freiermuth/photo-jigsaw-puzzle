@@ -43,6 +43,18 @@ class SourceParsingTest {
     }
 
     @Test
+    fun `immich assets of a share that hides metadata are named and dated by local capture time`() {
+        val assets = WireJson.decodeFromString<List<ImmichShareSource.Asset>>(
+            """[{"id":"a","type":"IMAGE","thumbhash":"h1","localDateTime":"2024-05-01T14:00:00.000Z",
+                "hasMetadata":false}]""",
+        )
+        assertEquals(
+            listOf(ImmichShareSource.ImmichAsset("a", "2024-05-01 14:00", millis("2024-05-01T14:00:00Z"), "h1")),
+            ImmichShareSource.parseAssets(assets),
+        )
+    }
+
+    @Test
     fun `immich capture time out of range reads as absent`() {
         val assets = WireJson.decodeFromString<List<ImmichShareSource.Asset>>(
             """[{"id":"a","type":"IMAGE","fileCreatedAt":"+999999999-01-01T00:00:00Z"},

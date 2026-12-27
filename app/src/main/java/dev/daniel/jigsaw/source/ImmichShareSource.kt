@@ -97,13 +97,17 @@ class ImmichShareSource(
     @Serializable
     private class TimeBucketKey(val timeBucket: String)
 
-    /** An `AssetResponseDto`. */
+    /**
+     * An `AssetResponseDto`. When the share hides metadata, the server leaves out [originalFileName] and
+     * [fileCreatedAt] but still sends [localDateTime], the capture time on the camera's clock.
+     */
     @Serializable
     internal class Asset(
         val id: String,
         val type: String? = null,
         val originalFileName: String? = null,
         val fileCreatedAt: String? = null,
+        val localDateTime: String? = null,
         val thumbhash: String? = null,
     )
 
@@ -147,8 +151,8 @@ class ImmichShareSource(
             assets.filter { it.type == "IMAGE" }.map {
                 ImmichAsset(
                     id = it.id,
-                    name = it.originalFileName ?: it.id,
-                    takenAt = parseIsoTimestamp(it.fileCreatedAt),
+                    name = it.originalFileName ?: captureLabel(it.localDateTime) ?: it.id,
+                    takenAt = parseIsoTimestamp(it.fileCreatedAt ?: it.localDateTime),
                     thumbhash = it.thumbhash?.ifEmpty { null },
                 )
             }
@@ -164,15 +168,14 @@ class ImmichShareSource(
                 .map { i ->
                     val id = ids[i]
                     val createdAt = bucket.fileCreatedAt?.getOrNull(i)
-                    val name = createdAt
-                        ?.takeIf { it.length >= TIMESTAMP_TO_MINUTE }
-                        ?.take(TIMESTAMP_TO_MINUTE)
-                        ?.replace('T', ' ')
-                        ?: id
                     val thumbhash = bucket.thumbhash?.getOrNull(i)?.ifEmpty { null }
-                    ImmichAsset(id, name, parseIsoTimestamp(createdAt), thumbhash)
+                    ImmichAsset(id, captureLabel(createdAt) ?: id, parseIsoTimestamp(createdAt), thumbhash)
                 }
         }
+
+        /** `YYYY-MM-DD HH:MM` of an ISO [timestamp], to name a picture whose filename isn't known. */
+        private fun captureLabel(timestamp: String?): String? =
+            timestamp?.takeIf { it.length >= TIMESTAMP_TO_MINUTE }?.take(TIMESTAMP_TO_MINUTE)?.replace('T', ' ')
 
         /** Length of an ISO timestamp up to the minute: `YYYY-MM-DDTHH:MM`. */
         private const val TIMESTAMP_TO_MINUTE = 16
