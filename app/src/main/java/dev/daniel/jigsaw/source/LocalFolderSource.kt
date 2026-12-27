@@ -150,11 +150,27 @@ class ResolverDocumentTree(private val resolver: ContentResolver, treeUri: Strin
                         name = cursor.getString(NAME).orEmpty(),
                         mimeType = mimeType,
                         isFolder = mimeType == MIME_TYPE_DIR,
-                        lastModified = if (cursor.isNull(LAST_MODIFIED)) null else cursor.getLong(LAST_MODIFIED),
-                        size = if (cursor.isNull(SIZE)) null else cursor.getLong(SIZE),
+                        lastModified = number(cursor, LAST_MODIFIED),
+                        size = number(cursor, SIZE),
                     ),
                 )
             }
+        }
+
+        /**
+         * The number in the current row's [column]; null if it is absent or the provider put something else there.
+         * Checks the type because getLong on a provider's cursor reads any text as a number ("abc" as 0, "2024-05-01"
+         * as 2024) and throws on a blob.
+         */
+        private fun number(cursor: Cursor, column: Int): Long? {
+            val number = when (cursor.getType(column)) {
+                Cursor.FIELD_TYPE_NULL -> return null
+                Cursor.FIELD_TYPE_INTEGER, Cursor.FIELD_TYPE_FLOAT -> cursor.getLong(column)
+                Cursor.FIELD_TYPE_STRING -> cursor.getString(column)?.toLongOrNull()
+                else -> null
+            }
+            if (number == null) Log.w(TAG, "Ignoring ${COLUMNS[column]} at row ${cursor.position}: not a number")
+            return number
         }
 
         private val COLUMNS = arrayOf(
