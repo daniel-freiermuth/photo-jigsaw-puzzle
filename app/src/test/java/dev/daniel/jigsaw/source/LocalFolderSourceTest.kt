@@ -225,6 +225,8 @@ class ResolverDocumentTreeTest {
     /**
      * A children cursor over [rows] in ResolverDocumentTree's column order (id, name, MIME type, last modified,
      * size). android.jar's cursors are stubs, so this proxies the Cursor interface with the calls the parsing makes.
+     * It answers like the CursorWindow a provider's rows arrive in: getLong gives the leading digits of a text (0 if
+     * there are none) and throws on a blob.
      */
     private fun cursor(vararg rows: List<Any?>): Cursor {
         var position = -1
@@ -233,9 +235,9 @@ class ResolverDocumentTreeTest {
             when (method.name) {
                 "moveToNext" -> ++position < rows.size
                 "getPosition" -> position
-                "isNull" -> rows[position][column!!] == null
                 "getString" -> rows[position][column!!] as String?
-                "getLong" -> rows[position][column!!] as Long
+                "getType" -> fieldType(rows[position][column!!])
+                "getLong" -> windowLong(rows[position][column!!])
                 "close" -> Unit
                 else -> error("Unexpected cursor call ${method.name}")
             }
@@ -261,6 +263,21 @@ class ResolverDocumentTreeTest {
         }
     }
 
+    private fun fieldType(value: Any?): Int = when (value) {
+        null -> Cursor.FIELD_TYPE_NULL
+        is Long -> Cursor.FIELD_TYPE_INTEGER
+        is Double -> Cursor.FIELD_TYPE_FLOAT
+        is String -> Cursor.FIELD_TYPE_STRING
+        else -> Cursor.FIELD_TYPE_BLOB
+    }
+
+    private fun windowLong(value: Any?): Long = when (value) {
+        null -> 0
+        is Number -> value.toLong()
+        is String -> value.takeWhile(Char::isDigit).toLongOrNull() ?: 0
+        else -> throw IllegalStateException("Unable to convert BLOB to long")
+    }
+
     @Test
     fun `a provider row without a document id is skipped, the folder's other documents still listed`() {
         val documents = ResolverDocumentTree.documents(
@@ -277,6 +294,40 @@ class ResolverDocumentTreeTest {
             ),
             documents,
         )
+    }
+
+    @Test
+    fun `a modification time or size that isn't a number counts as absent, the document still listed`() {
+        val documents = ResolverDocumentTree.documents(
+            cursor(
+                listOf("primary:a.jpg", "a.jpg", "image/jpeg", "abc", 7L),
+                listOf("primary:b.jpg", "b.jpg", "image/jpeg", "2024-05-01", ""),
+            ),
+        )
+        assertEquals(
+            listOf(
+                Document("primary:a.jpg", "a.jpg", "image/jpeg", isFolder = false, lastModified = null, size = 7),
+                Document("primary:b.jpg", "b.jpg", "image/jpeg", isFolder = false, lastModified = null, size = null),
+            ),
+            documents,
+        )
+    }
+
+    @Test
+    fun `a modification time or size given as a blob counts as absent rather than failing the folder`() {
+        val documents = ResolverDocumentTree.documents(
+            cursor(listOf("primary:a.jpg", "a.jpg", "image/jpeg", byteArrayOf(1), byteArrayOf(2))),
+        )
+        assertEquals(listOf(Document("primary:a.jpg", "a.jpg", "image/jpeg", isFolder = false)), documents)
+    }
+
+    @Test
+    fun `a modification time or size given as text or a fraction still counts`() {
+        val document = ResolverDocumentTree.documents(
+            cursor(listOf("primary:a.jpg", "a.jpg", "image/jpeg", "300", 7.0)),
+        ).single()
+        assertEquals(300L, document.lastModified)
+        assertEquals(7L, document.size)
     }
 }
 
