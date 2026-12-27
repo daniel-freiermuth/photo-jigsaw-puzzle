@@ -171,7 +171,7 @@ class PuzzleGesturesTest {
         val pad = (JigsawCut.PAD * CELL).toInt()
         val side = CELL + 2 * pad
         val image = FakeImageBitmap(side, side)
-        return PieceImage(image, image, Region(pad, pad, pad + CELL, pad + CELL))
+        return PieceImage(image, image, Region(pad, pad, pad + CELL, pad + CELL), edges = emptyList())
     }
 
     private companion object {

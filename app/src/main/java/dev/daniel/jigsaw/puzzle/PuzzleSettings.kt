@@ -7,6 +7,8 @@ package dev.daniel.jigsaw.puzzle
 data class PuzzleSettings(
     val snapToBoard: Boolean = false,
     val rotatePieces: Boolean = false,
+    /** Draw the seams between joined pieces in green. */
+    val showSeams: Boolean = false,
     /** Approximate piece count. */
     val pieces: PieceCount = PieceCount.DEFAULT,
 )

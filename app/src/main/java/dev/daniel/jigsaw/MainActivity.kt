@@ -113,6 +113,7 @@ internal fun App(
                     onStartOver = vm::restartPuzzle,
                     onMoveEnd = vm::saveCurrentPuzzle,
                     snapToBoard = vm.settings.snapToBoard,
+                    showSeams = vm.settings.showSeams,
                 )
             }
         },

@@ -95,6 +95,7 @@ internal object AppConfigSerializer : Serializer<AppConfig> {
             sources = StoredSources.encode(config.sources),
             snapToBoard = config.settings.snapToBoard,
             rotatePieces = config.settings.rotatePieces,
+            showSeams = config.settings.showSeams,
             pieces = config.settings.pieces.target,
         ),
     )
@@ -113,6 +114,7 @@ internal object AppConfigSerializer : Serializer<AppConfig> {
             settings = PuzzleSettings(
                 snapToBoard = file.literal("snapToBoard")?.booleanOrNull ?: defaults.snapToBoard,
                 rotatePieces = file.literal("rotatePieces")?.booleanOrNull ?: defaults.rotatePieces,
+                showSeams = file.literal("showSeams")?.booleanOrNull ?: defaults.showSeams,
                 pieces = PieceCount.fromTarget(file.literal("pieces")?.intOrNull ?: defaults.pieces),
             ),
         )
@@ -131,6 +133,7 @@ internal object AppConfigSerializer : Serializer<AppConfig> {
         @EncodeDefault val sources: List<JsonElement> = emptyList(),
         @EncodeDefault val snapToBoard: Boolean = false,
         @EncodeDefault val rotatePieces: Boolean = false,
+        @EncodeDefault val showSeams: Boolean = false,
         /** [PieceCount.target]; counts this version doesn't offer read as the default. */
         @EncodeDefault val pieces: Int = PieceCount.DEFAULT.target,
     )

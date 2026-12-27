@@ -553,7 +553,7 @@ class AppViewModelTest {
 
     @Test
     fun `after a failed read, changing one setting keeps the other stored settings`() = runTest {
-        val stored = PuzzleSettings(snapToBoard = true, pieces = PieceCount.P96)
+        val stored = PuzzleSettings(snapToBoard = true, showSeams = true, pieces = PieceCount.P96)
         File(tmp, "datastore/config.json").apply {
             parentFile!!.mkdirs()
             writeText(AppConfigSerializer.encode(AppConfig(settings = stored)))

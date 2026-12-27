@@ -43,6 +43,33 @@ class PuzzleBoardTest {
     }
 
     @Test
+    fun `only sides facing a joined neighbour count as joined, not the border or the next row`() {
+        val board = PuzzleBoard(Grid(rows = 2, cols = 2))
+        fun joined() = (0 until board.size).map { i -> Side.entries.filter { board.isJoined(i, it) } }
+        for (i in 0 until board.size) moveTo(board, i, 10f * i, 10f)
+        assertEquals(List(4) { emptyList<Side>() }, joined())
+
+        moveTo(board, 1, 1f, 10f)
+        board.drop(1, snapToBoard = false)
+        assertEquals(listOf(listOf(Side.Right), listOf(Side.Left), emptyList(), emptyList()), joined())
+
+        // Piece 3 below piece 1, then 2 into the corner: 1 and 2 follow each other but share no side.
+        moveTo(board, 3, 1f, 11f)
+        board.drop(3, snapToBoard = false)
+        moveTo(board, 2, 0f, 11f)
+        board.drop(2, snapToBoard = false)
+        assertEquals(
+            listOf(
+                listOf(Side.Right, Side.Bottom),
+                listOf(Side.Bottom, Side.Left),
+                listOf(Side.Top, Side.Right),
+                listOf(Side.Top, Side.Left),
+            ),
+            joined(),
+        )
+    }
+
+    @Test
     fun `joined group moves as one`() {
         val board = scatteredBoard()
         moveTo(board, 2, 10f, 11f)

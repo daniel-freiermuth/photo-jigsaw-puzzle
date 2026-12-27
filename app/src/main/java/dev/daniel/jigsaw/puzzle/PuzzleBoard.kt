@@ -49,6 +49,9 @@ class PuzzleBoard(
     /** Indices bottom → top. */
     val drawOrder: List<Int> get() = order
 
+    /** Group id of each piece; pieces with the same id are joined. A live view, not a copy. */
+    val groups: List<Int> = groupOf.asList()
+
     fun x(i: Int) = xs[i]
 
     fun y(i: Int) = ys[i]
@@ -346,6 +349,13 @@ fun PuzzleBoard.keepAllReachable(screen: Bounds, tray: Bounds, random: Random) {
 fun PuzzleBoard.groupMembers(i: Int): Set<Int> {
     val groups = snapshot.groups
     return groups.indices.filterTo(mutableSetOf()) { groups[it] == groups[i] }
+}
+
+/** Whether piece [i] is joined with the neighbour across its [side]; false along the picture's border. */
+fun PuzzleBoard.isJoined(i: Int, side: Side): Boolean {
+    val row = i / cols + side.rowStep
+    val col = i % cols + side.colStep
+    return row in 0 until rows && col in 0 until cols && groups[row * cols + col] == groups[i]
 }
 
 /** Whether any piece's centre lies inside the target area of a [grid]-sized board, i.e. the puzzle has begun. */

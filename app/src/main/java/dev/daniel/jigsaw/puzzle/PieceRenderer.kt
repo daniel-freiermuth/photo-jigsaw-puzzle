@@ -9,16 +9,24 @@ import android.graphics.Path
 import android.graphics.Region
 import android.graphics.Shader
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.createBitmap
 import kotlin.math.ceil
 import kotlin.random.Random
+import androidx.compose.ui.graphics.Path as ComposePath
 
 /**
  * A pre-cut piece, all in source-bitmap pixels: its masked image, an alpha-only outline mask
- * (tinted at draw time so it can follow the theme), and a hit-test region.
+ * (tinted at draw time so it can follow the theme), a hit-test region, and the line along each [Side].
  */
-class PieceImage(val image: ImageBitmap, val outline: ImageBitmap, val region: Region)
+class PieceImage(
+    val image: ImageBitmap,
+    val outline: ImageBitmap,
+    val region: Region,
+    /** Indexed by [Side.ordinal]. */
+    val edges: List<ComposePath>,
+)
 
 /** Everything needed to draw a puzzle; positions live in [board]. */
 class CutPuzzle(
@@ -131,21 +139,27 @@ fun cutPuzzle(bitmap: Bitmap, cut: JigsawCut, board: PuzzleBoard): CutPuzzle {
     val pieces = (0 until rows * cols).map { i ->
         val row = i / cols
         val col = i % cols
-        val path = piecePath(cut.outline(row, col)) { p ->
-            ((p.x - col + pad) * cellW) to ((p.y - row + pad) * cellH)
-        }
+        val edges = cut.outline(row, col)
+        val toPx = { p: Pt -> ((p.x - col + pad) * cellW) to ((p.y - row + pad) * cellH) }
+        val path = edgePath(edges, toPx).apply { close() }
         val piece = createBitmap(pieceW, pieceH)
         matrix.setTranslate(-(col - pad) * cellW, -(row - pad) * cellH)
         shader.setLocalMatrix(matrix)
         Canvas(piece).drawPath(path, fill)
         val outline = createBitmap(pieceW, pieceH, Bitmap.Config.ALPHA_8)
         Canvas(outline).drawPath(path, stroke)
-        PieceImage(piece.asImageBitmap(), outline.asImageBitmap(), Region().apply { setPath(path, clip) })
+        PieceImage(
+            image = piece.asImageBitmap(),
+            outline = outline.asImageBitmap(),
+            region = Region().apply { setPath(path, clip) },
+            edges = edges.map { edgePath(listOf(it), toPx).asComposePath() },
+        )
     }
     return CutPuzzle(bitmap.asImageBitmap(), board, pieces, cellW, cellH)
 }
 
-private inline fun piecePath(edges: List<Edge>, toPx: (Pt) -> Pair<Float, Float>): Path {
+/** An open path along [edges], each starting where the one before it ends. */
+private fun edgePath(edges: List<Edge>, toPx: (Pt) -> Pair<Float, Float>): Path {
     val path = Path()
     val (sx, sy) = toPx(edges.first().start)
     path.moveTo(sx, sy)
@@ -167,7 +181,6 @@ private inline fun piecePath(edges: List<Edge>, toPx: (Pt) -> Pair<Float, Float>
             }
         }
     }
-    path.close()
     return path
 }
 
