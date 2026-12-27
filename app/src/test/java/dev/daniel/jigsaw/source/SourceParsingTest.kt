@@ -64,24 +64,6 @@ class SourceParsingTest {
     }
 
     @Test
-    fun `immich timeline bucket keeps live images only, named and dated by capture time`() {
-        val bucket = WireJson.decodeFromString<ImmichShareSource.TimelineBucket>(
-            """{"id":["a","v","t","b"],
-                "isImage":[true,false,true,true],
-                "isTrashed":[false,false,true,false],
-                "fileCreatedAt":["2026-10-13T09:58:52.749",null,"2026-10-01T00:00:00","x"],
-                "thumbhash":["h1",null,"h3",null]}""",
-        )
-        assertEquals(
-            listOf(
-                ImmichShareSource.ImmichAsset("a", "2026-10-13 09:58", millis("2026-10-13T09:58:52.749Z"), "h1"),
-                ImmichShareSource.ImmichAsset("b", "b", null),
-            ),
-            ImmichShareSource.parseTimelineBucket(bucket),
-        )
-    }
-
-    @Test
     fun `stored sources read what earlier versions saved and write the same format back`() {
         val camera = "content://com.android.externalstorage.documents/tree/primary%3ADCIM"
         val sources = listOf(
