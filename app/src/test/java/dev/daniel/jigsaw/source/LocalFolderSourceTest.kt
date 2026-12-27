@@ -275,7 +275,7 @@ class ResolverDocumentTreeTest {
         null -> 0
         is Number -> value.toLong()
         is String -> value.takeWhile(Char::isDigit).toLongOrNull() ?: 0
-        else -> throw IllegalStateException("Unable to convert BLOB to long")
+        else -> error("Unable to convert BLOB to long")
     }
 
     @Test
