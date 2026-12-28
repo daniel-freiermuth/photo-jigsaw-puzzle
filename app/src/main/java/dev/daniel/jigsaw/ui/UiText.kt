@@ -11,6 +11,7 @@ import dev.daniel.jigsaw.source.FolderUnavailableException
 import dev.daniel.jigsaw.source.HttpStatusException
 import dev.daniel.jigsaw.source.TooManyFoldersException
 import dev.daniel.jigsaw.source.UnexpectedResponseException
+import dev.daniel.jigsaw.source.UnsupportedServerException
 import java.io.FileNotFoundException
 import java.net.ConnectException
 import java.net.HttpURLConnection.HTTP_FORBIDDEN
@@ -47,6 +48,8 @@ fun Throwable.toUiText(): UiText = when (this) {
     is SSLException -> UiText(R.string.error_tls)
 
     is UnexpectedResponseException -> UiText(R.string.error_unexpected_response)
+
+    is UnsupportedServerException -> UiText(R.string.error_unsupported_server)
 
     is TooManyFoldersException -> UiText(R.string.error_too_many_folders, listOf(limit))
 

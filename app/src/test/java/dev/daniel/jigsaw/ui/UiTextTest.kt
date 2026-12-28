@@ -3,6 +3,7 @@ package dev.daniel.jigsaw.ui
 import dev.daniel.jigsaw.R
 import dev.daniel.jigsaw.source.FolderUnavailableException
 import dev.daniel.jigsaw.source.HttpStatusException
+import dev.daniel.jigsaw.source.UnsupportedServerException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import java.io.FileNotFoundException
@@ -15,6 +16,14 @@ class UiTextTest {
         assertEquals(UiText(R.string.error_access_denied), HttpStatusException(403, "u").toUiText())
         assertEquals(UiText(R.string.error_not_found), HttpStatusException(404, "u").toUiText())
         assertEquals(UiText(R.string.error_http, listOf(502)), HttpStatusException(502, "u").toUiText())
+    }
+
+    @Test
+    fun `a server too old for shared albums is not reported as a problem with the link`() {
+        assertEquals(
+            UiText(R.string.error_unsupported_server),
+            UnsupportedServerException(HttpStatusException(403, "u")).toUiText(),
+        )
     }
 
     @Test

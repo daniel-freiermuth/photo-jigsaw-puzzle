@@ -15,6 +15,8 @@ import kotlinx.serialization.json.putJsonObject
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import java.net.HttpURLConnection.HTTP_BAD_REQUEST
+import java.net.HttpURLConnection.HTTP_FORBIDDEN
 
 /**
  * Lists images in an Immich shared link (album or individual-assets share).
@@ -60,7 +62,14 @@ class ImmichShareSource(
         val url = api("search/metadata")
         var cursor: String? = null
         do {
-            val answer = Http.postJson(url, albumQuery(albumId, cursor), client)
+            val answer = try {
+                Http.postJson(url, albumQuery(albumId, cursor), client)
+            } catch (e: HttpStatusException) {
+                // The server has just accepted the link itself, so this is about the search: Immich before
+                // 3.2 doesn't allow it for shared links (403) or doesn't know the filter (400).
+                val tooOld = cursor == null && (e.code == HTTP_BAD_REQUEST || e.code == HTTP_FORBIDDEN)
+                throw if (tooOld) UnsupportedServerException(e) else e
+            }
             val page = WireJson.decodeFromString<SearchResult>(answer).assets
             addAll(parseAssets(page.items))
             cursor = page.nextCursor

@@ -20,7 +20,7 @@ Mach aus deinen eigenen Fotos Puzzles. Album Puzzle zeigt die Bilder der Ordner 
 <b>Quellen</b>
 <ul>
 <li>Ordner auf deinem Gerät, einschließlich Unterordnern – ohne Speicherberechtigung</li>
-<li>Immich-Freigabelinks zu Alben oder einzelnen Fotos</li>
+<li>Immich-Freigabelinks zu Alben (ab Immich 3.2) oder einzelnen Fotos</li>
 </ul>
 
 Auf Deutsch und Englisch verfügbar.

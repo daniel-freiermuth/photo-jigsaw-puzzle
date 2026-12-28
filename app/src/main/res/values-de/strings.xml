@@ -71,6 +71,7 @@
     <string name="error_connect">Keine Verbindung zum Server möglich.</string>
     <string name="error_tls">Sichere Verbindung zum Server fehlgeschlagen.</string>
     <string name="error_unexpected_response">Die Antwort des Servers ist für die App unverständlich.</string>
+    <string name="error_unsupported_server">Der Server ist wohl zu alt. Geteilte Alben brauchen Immich 3.2 oder neuer.</string>
     <string name="error_too_many_folders">Der Ordner hat zu viele Unterordner (höchstens %1$d). Bitte einen kleineren Ordner wählen.</string>
     <string name="error_folder_unavailable">Der Ordner kann nicht gelesen werden. Vielleicht wurde er gelöscht oder sein Speicher entfernt.</string>
     <string name="error_file_missing">Die Datei ist nicht mehr da. Aktualisiere die Galerie.</string>

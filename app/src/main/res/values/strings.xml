@@ -75,6 +75,7 @@
     <string name="error_connect">Couldn’t connect to the server.</string>
     <string name="error_tls">Secure connection to the server failed.</string>
     <string name="error_unexpected_response">The server sent an answer the app doesn’t understand.</string>
+    <string name="error_unsupported_server">The server seems too old. Shared albums need Immich 3.2 or newer.</string>
     <string name="error_too_many_folders">The folder has too many subfolders (the limit is %1$d). Choose a smaller folder.</string>
     <string name="error_folder_unavailable">The folder can’t be read. It may have been deleted, or its storage removed.</string>
     <string name="error_file_missing">The file is gone. Refresh the gallery.</string>

@@ -20,7 +20,7 @@ Turn your own photos into jigsaw puzzles. Album Jigsaw Puzzle shows the pictures
 <b>Sources</b>
 <ul>
 <li>Folders on your device, including sub-folders — no storage permission needed</li>
-<li>Immich shared links to albums or individual photos</li>
+<li>Immich shared links to albums (Immich 3.2 or newer) or individual photos</li>
 </ul>
 
 Available in English and German.
