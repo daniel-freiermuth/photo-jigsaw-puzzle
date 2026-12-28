@@ -29,8 +29,11 @@ class ImmichShareSourceTest {
     @AfterEach
     fun stop() = server.close()
 
-    /** Serves fixed bodies by path, a later search page as `path?cursor`. Anything without a route is a 404. */
-    private fun serve(routes: Map<String, String>) {
+    /**
+     * Serves fixed bodies by path, a later search page as `path?cursor`. Anything without a route is
+     * answered with [otherwise].
+     */
+    private fun serve(routes: Map<String, String>, otherwise: Int = 404) {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.url.encodedPath
@@ -38,7 +41,7 @@ class ImmichShareSourceTest {
                 val body = routes[if (cursor == null) path else "$path?$cursor"]
                 return when {
                     body != null -> MockResponse.Builder().body(body).build()
-                    else -> MockResponse.Builder().code(404).build()
+                    else -> MockResponse.Builder().code(otherwise).build()
                 }
             }
 
@@ -163,6 +166,33 @@ class ImmichShareSourceTest {
         )
         val failure = runCatching { source("/share/k3y").listImages() }.exceptionOrNull()
         assertEquals(404, assertInstanceOf(HttpStatusException::class.java, failure).code)
+    }
+
+    @Test
+    fun `a server refusing the album search is reported as too old`() = runTest {
+        for (code in listOf(400, 403)) {
+            serve(mapOf("/api/shared-links/me" to """{"assets":[],"album":{"id":"al1"}}"""), otherwise = code)
+            val failure = runCatching { source("/share/k3y").listImages() }.exceptionOrNull()
+            assertInstanceOf(UnsupportedServerException::class.java, failure, "for $code")
+        }
+    }
+
+    @Test
+    fun `a refused link or later search page is not blamed on the server's version`() = runTest {
+        val refused = listOf(
+            emptyMap(),
+            mapOf(
+                "/api/shared-links/me" to """{"assets":[],"album":{"id":"al1"}}""",
+                "/api/search/metadata" to """{"assets":{"items":[],"nextCursor":"p2"}}""",
+            ),
+        )
+        for (routes in refused) {
+            for (code in listOf(400, 403)) {
+                serve(routes, otherwise = code)
+                val failure = runCatching { source("/share/k3y").listImages() }.exceptionOrNull()
+                assertEquals(code, assertInstanceOf(HttpStatusException::class.java, failure, "for $routes").code)
+            }
+        }
     }
 
     @Test

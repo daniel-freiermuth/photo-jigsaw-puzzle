@@ -260,5 +260,9 @@ class HttpStatusException(val code: Int, url: String) : IOException("HTTP $code 
 /** The server answered successfully with something the source can't interpret. */
 class UnexpectedResponseException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
+/** The Immich server is too old to list a shared album; only a newer server version helps. */
+class UnsupportedServerException(cause: HttpStatusException) :
+    IOException("Immich refused the album search, which needs 3.2 or newer: ${cause.message}", cause)
+
 /** The folder has more subfolders than a source walks; listing only some of them would hide pictures without a word. */
 class TooManyFoldersException(val limit: Int) : IOException("The folder has more than $limit subfolders")
