@@ -127,6 +127,7 @@ class GalleryFeed(
         job?.cancel()
         refreshing = false
         refreshedAt = null
+        loadingIfUnknown()
     }
 
     /**
@@ -144,6 +145,17 @@ class GalleryFeed(
                 ),
             )
         }
+        loadingIfUnknown()
+    }
+
+    /**
+     * With nothing to show and a refresh due right away, the gallery is loading: it isn't known to be empty.
+     * An empty entry in [listings] doesn't tell, as a source that failed, maybe before a restart, has one too.
+     */
+    private fun loadingIfUnknown() {
+        val content = (state as? Load.Ready)?.value ?: return
+        val nothingToShow = content.images.isEmpty() && content.failures.isEmpty()
+        if (nothingToShow && refreshedAt == null) state = Load.Loading
     }
 
     /**
