@@ -9,6 +9,7 @@ import dev.daniel.jigsaw.source.SourceId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -191,6 +192,112 @@ class GalleryFeedTest {
             slowServer.countDown()
             io.close()
         }
+    }
+
+    @Test
+    fun `the first source added is loading, not empty, until it is listed`() = runTest {
+        var sources = emptyList<SourceConfig>()
+        val answer = CompletableDeferred<List<RemoteImage>>()
+        val feed = GalleryFeed(
+            scope = backgroundScope,
+            sources = { sources },
+            imageLists = store(),
+            clock = { testScheduler.currentTime },
+            list = { answer.await() },
+        )
+        val first = launch { feed.keepFresh() }
+        runCurrent()
+        first.cancel()
+        assertEquals(Load.Ready(GalleryContent(emptyList(), emptyList())), feed.state)
+
+        sources = listOf(source)
+        feed.invalidate()
+        val back = launch { feed.keepFresh() }
+        runCurrent()
+        assertEquals(Load.Loading, feed.state)
+
+        // Listed and really empty: now it says so.
+        answer.complete(emptyList())
+        runCurrent()
+        assertEquals(Load.Ready(GalleryContent(emptyList(), emptyList())), feed.state)
+        back.cancel()
+    }
+
+    @Test
+    fun `a source not listed yet is loading, not empty, once the only listed one is removed`() = runTest {
+        val added = SourceConfig.ImmichShare(SourceId("im2"), "Immich 2", "https://p/share/k2")
+        var sources = listOf(source)
+        val feed = GalleryFeed(
+            scope = backgroundScope,
+            sources = { sources },
+            imageLists = store(),
+            clock = { testScheduler.currentTime },
+            list = { listOf(remote("a")) },
+        )
+        feed.refresh()
+        runCurrent()
+
+        sources = listOf(source, added)
+        feed.invalidate()
+        assertEquals(listOf("a"), (feed.state as Load.Ready).value.images.map { it.image.id.value })
+
+        sources = listOf(added)
+        feed.forgetSource(source.id)
+        assertEquals(Load.Loading, feed.state)
+    }
+
+    @Test
+    fun `a source that failed before a restart is loading, not empty, once the only other one is removed`() = runTest {
+        val down = SourceConfig.ImmichShare(SourceId("down"), "Down", "https://p/share/down")
+        var sources = listOf(source, down)
+        fun start(list: suspend (SourceConfig) -> List<RemoteImage>) = GalleryFeed(
+            scope = backgroundScope,
+            sources = { sources },
+            imageLists = store(),
+            clock = { testScheduler.currentTime },
+            list = list,
+        )
+        start { if (it == down) throw IOException("offline") else listOf(remote("a")) }.refresh()
+        runCurrent()
+
+        // Restarted: the saved list shows while the server that was down is asked again.
+        val answer = CompletableDeferred<List<RemoteImage>>()
+        val feed = start { answer.await() }
+        val first = launch { feed.keepFresh() }
+        runCurrent()
+        first.cancel()
+        assertEquals(listOf("a"), (feed.state as Load.Ready).value.images.map { it.image.id.value })
+
+        sources = listOf(down)
+        feed.forgetSource(source.id)
+        val back = launch { feed.keepFresh() }
+        runCurrent()
+        assertEquals(Load.Loading, feed.state)
+        back.cancel()
+    }
+
+    @Test
+    fun `a source listed but not shown yet is loading, not empty, once the only shown one is removed`() = runTest {
+        val added = SourceConfig.ImmichShare(SourceId("im2"), "Immich 2", "https://p/share/k2")
+        var sources = listOf(source)
+        val feed = GalleryFeed(
+            scope = backgroundScope,
+            sources = { sources },
+            imageLists = store(),
+            clock = { testScheduler.currentTime },
+            list = { listOf(remote("a")) },
+            beforeShow = { content -> if (content.images.any { it.source == added }) awaitCancellation() },
+        )
+        feed.refresh()
+        runCurrent()
+
+        sources = listOf(source, added)
+        feed.invalidate()
+        feed.refresh()
+        runCurrent()
+        sources = listOf(added)
+        feed.forgetSource(source.id)
+        assertEquals(Load.Loading, feed.state)
     }
 
     @Test
